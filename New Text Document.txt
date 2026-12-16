@@ -1,0 +1,7 @@
+npx serve . -l 5500
+
+
+cd D:\WebPalmy\Smlab1
+git add .
+git commit -m "Update Smlab1"
+git push origin main
