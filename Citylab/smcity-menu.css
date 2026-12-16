@@ -54,3 +54,30 @@ html[data-hh2-mode="sandbox"] .app-root>.peak-strip{display:none!important}
 #hh2-editor-control .hh2-e-actions .hh2-e-primary{grid-column:1/-1}
 
 .hh2-private-dialog .hh2-menu-section{font-size:12px;font-weight:700;color:#687d6b;margin:14px 0 5px;border-bottom:1px solid #dfe7d8;padding-bottom:5px}
+
+/* Citylab HUD stacking: keep the world, floating controls and modal layers separate.
+   The viewport already fills #root (overflow:hidden); absolute avoids trapping
+   the React HUD below the body-level editor/marker stacking contexts. */
+.app-root.screen-campaign {position:absolute;inset:0;z-index:auto}
+.app-root.screen-campaign > .canvas-host {z-index:0}
+.app-root.screen-campaign > :is(.home-bar,.hud-meters,.peak-strip,.transport,.lab-bar,.hud-foot) {z-index:36}
+.app-root.screen-campaign > :is(.inspector,.signal-plan,.median-menu,.pick-pill) {z-index:45}
+.app-root.screen-campaign > .hh2-v6-target,
+.app-root.screen-campaign > .hud-foot:has(.hh2-v6-target) {z-index:48}
+.app-root.screen-campaign .hud-foot :is(.palette-row,.player,.palette-sheets > .sheet) {position:relative}
+.app-root.screen-campaign .hud-foot .hh2-v6-target {z-index:4}
+.app-root.screen-campaign .hud-foot .palette:has(.hh2-v6-target) {position:relative;z-index:3}
+/* A translated sheet cannot escape a scrolling ancestor by z-index alone.
+   Release the clip only for customized sheets; unmodified mobile docks retain
+   their existing scroll behavior. */
+.app-root.screen-campaign .hud-foot .palette-sheets:has(> .hh2-v6-target) {overflow:visible;z-index:4}
+body:has(.app-root.screen-campaign) #hh2-editor-markers {z-index:7!important}
+body:has(.app-root.screen-campaign) #hh2-v7-scale {z-index:34!important}
+body:has(.app-root.screen-campaign) #hh2-touch-controls {z-index:40!important}
+body:has(.app-root.screen-campaign) #hh2-v8-monitor {z-index:42!important}
+body:has(.app-root.screen-campaign) #hh2-editor-control {z-index:46!important}
+body:has(.app-root.screen-campaign) :is(#hh2-v7-scale,#hh2-touch-controls,#hh2-v8-monitor).hh2-v6-target,
+body:has(.app-root.screen-campaign) #hh2-editor-control:has(.hh2-v6-target) {z-index:49!important}
+body:has(.app-root.screen-campaign) #hh2-v6-layout {z-index:55!important}
+/* Keep pause/settings/results above the HUD; native dialogs retain the browser top layer. */
+.app-root.screen-campaign > :is(.scrim,.board-scrim) {z-index:60}
