@@ -47,7 +47,7 @@ ${r}
 `).length?n=n.replace(`{{${s}}}`,`//-----${s} START-----//
 ${o.join(`
 `)}
-
+//----${s} FINISH----//`):n=n.replace(`{{${s}}}`,"")}return n}const Xo=Object.create(null),uu=new Map;let XL=0;function HL({template:e,bits:t}){const n=o_(e,t);if(Xo[n])return Xo[n];const{vertex:s,fragment:o}=UL(e,t);return Xo[n]=i_(s,o,t),Xo[n]}function GL({template:e,bits:t}){const n=o_(e,t);return Xo[n]||(Xo[n]=i_(e.vertex,e.fragment,t)),Xo[n]}function UL(e,t){const n=t.map(r=>r.vertex).filter(r=>!!r),s=t.map(r=>r.fragment).filter(r=>!!r);let o=Iy(n,e.vertex,!0);o=YL(n,o);const i=Iy(s,e.fragment,!0);return{vertex:o,fragment:i}}function o_(e,t){return t.map(n=>(uu.has(n)||uu.set(n,XL++),uu.get(n))).sort((n,s)=>n-s).join("-")+e.vertex+e.fragment}function i_(e,t,n){const s=Py(e),o=Py(t);return n.forEach(i=>{Sy(i.vertex,s,i.name),Sy(i.fragment,o,i.name)}),{vertex:Ey(e,s),fragment:Ey(t,o)}}const VL=`
     @in aPosition: vec2<f32>;
     @in aUV: vec2<f32>;
 
@@ -263,16 +263,16 @@ uint hashBits(ivec2 i, uvec2 key, uint salt) {
   uint h = mix32((uint(i.x) + key.x) ^ (salt * SALT_SPREAD));
   return mix32(h + uint(i.y) + key.y);
 }
-
+// the top 24 bits, which a float holds exactly
 float hash01(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
 
 float vnoise(vec2 p) {
   vec2 f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
   ivec2 i = ivec2(floor(p));
-
+  // the corners share their row and column terms: (x + 1)K = xK + K, mod 2^32
   uint x0 = uint(i.x) * ${qs(Au)}, y0 = uint(i.y) * ${qs(Iu)};
-
+  // the four corners as one uvec4, so fxc hashes them together; noiseCorner on the CPU, bit for bit
   uvec4 n = uvec4(x0, x0 + ${qs(Au)}, x0, x0 + ${qs(Au)}) + uvec4(y0, y0, y0 + ${qs(Iu)}, y0 + ${qs(Iu)});
   uvec4 m = (n ^ (n >> 13u)) * ${qs(C9)};
   vec4 c = vec4((m ^ (m >> 16u)) >> 8u) * (1.0 / 16777216.0);
@@ -308,12 +308,12 @@ vec3 weatherTint(float transmission) {
   return mix(vec3(0.82,0.85,0.89),vec3(1.0),transmission);
 }
 `,oo=e=>e.toFixed(4),L9=`
-
-
-
+// the heights view's glass: a surface between x and y metres stands as it is,
+// anything else fades to glass; z 1 while lit; w the height the mask's ground
+// pavement stands at, which is a bore's while the view looks at one (roads.ts)
 uniform vec4 uGlass;
-
-
+// What the heights view leaves of a surface at zM metres: all of it on the
+// picked level, glass off it.
 float glassSolid(float zM) {
   if (uGlass.z < 0.5) return 1.0;
   return 1.0 - max(smoothstep(uGlass.y, uGlass.y + ${oo(Jy)}, zM), 1.0 - smoothstep(uGlass.x - ${oo(Jy)}, uGlass.x, zM));
@@ -321,9 +321,9 @@ float glassSolid(float zM) {
 float glassAt(float zM) {
   return mix(${oo(wR)}, 1.0, glassSolid(zM));
 }
-
-
-
+// The 3D world's: a cutting is open to the sky, so on show with the ground as
+// well as at its own depth, as the composite's ground pavement shows it; under
+// is the depth its class goes under the ground at (BORE_Z).
 float glassOn(float zM, float under) {
   return zM < 0.0 && zM > under ? max(glassSolid(zM), glassSolid(0.0)) : glassSolid(zM);
 }`,z9=`
@@ -359,7 +359,7 @@ vec2 tileOffset(vec2 vertex) {
 }
 /** the three lattice vertices covering uv: weights, and each one's offset */
 void lattice(vec2 uv, out vec3 w, out vec2 o1, out vec2 o2, out vec2 o3) {
-
+  // to a triangle lattice: skew, then the two halves of the parallelogram
   vec2 sk = mat2(1.0, 0.0, -0.57735027, 1.15470054) * (uv * ${oo(AR.patchRatio)});
   vec2 b = floor(sk);
   vec2 fr = fract(sk);
@@ -380,18 +380,18 @@ vec3 tileAt(sampler2D tex, vec2 uv, vec2 gx, vec2 gy) {
   vec3 w;
   vec2 o1, o2, o3;
   lattice(uv, w, o1, o2, o3);
-
-
-
-
-
+  // textureGrad, NOT texture, and the gradients come from outside. Each patch
+  // jumps the uv by its own random offset, so the hardware's own derivatives
+  // see a discontinuity at every patch boundary, read it as a surface shrinking
+  // to nothing, and pick the smallest mip there is. The symptom is a blurred
+  // smear along every seam — which looks like a blending mistake and is not.
   vec3 s1 = textureGrad(tex, uv + o1, gx, gy).rgb;
   vec3 s2 = textureGrad(tex, uv + o2, gx, gy).rgb;
   vec3 s3 = textureGrad(tex, uv + o3, gx, gy).rgb;
   vec3 d = w.x * (s1 - 0.5) + w.y * (s2 - 0.5) + w.z * (s3 - 0.5);
-
-
-
+  // variance-preserving: /length(w), not /sum(w) — the latter is the average
+  // that flattens the seams, and length is what keeps three blended patches as
+  // contrasty as one unblended one
   return (0.5 + d * inversesqrt(max(dot(w, w), 1e-4))) * 2.0;
 }
 
@@ -405,19 +405,19 @@ vec3 tileMean(sampler2D tex, vec2 uv, vec2 gx, vec2 gy) {
        + w.z * textureGrad(tex, uv + o3, gx, gy).rgb;
 }
 `,R9=`
-
+// the carriageway's aggregate, same packing as uDetail
 uniform sampler2D uPaveDetail;
-
+// x tile metres, y strength, z unused, w lod gate zoom
 uniform vec4 uPaveCfg;
-
-
+// What the traffic has done to the carriageway, in WORLD space (render/wear.ts).
+// r ground lift, g ground grit, b deck lift, a deck grit.
 uniform sampler2D uWear;
-
+// x strength, y lod gate zoom, z response cap, w unused
 uniform vec4 uWearCfg;
-
+// the colour of polished aggregate relative to the class colour, rgb
 uniform vec4 uWearTint;
-
-
+// xy world point at the wear field's top-left texel, zw its world span
+// (height negative, as uWorksRect)
 uniform vec4 uWearRect;
 uniform vec3 uPaveStreet;
 uniform vec3 uPaveAvenue;
@@ -457,7 +457,7 @@ float blotchAt(vec2 world) {
 vec3 classMix(float code) {
   float a = smoothstep(0.20, 0.45, code);
   float h = smoothstep(0.45, 0.70, code);
-
+  // street's share is whatever the two above have not claimed
   return vec3(1.0 - a, a * (1.0 - h), h);
 }
 
@@ -521,11 +521,11 @@ vec3 wearAt(vec2 world, float deck) {
   vec4 t = texture(uWear, (world - uWearRect.xy) / uWearRect.zw);
   float lift = wearResponse(mix(t.r, t.b, deck), uWearCfg.z);
   float grit = wearResponse(mix(t.g, t.a, deck), uWearCfg.z);
-
-
-
-
-
+  // THE POLISH IS NOT WHITE. Bitumen is blue-black and the aggregate under it
+  // is a warm grey, so the tarmac a tyre has stripped is not merely lighter
+  // than its neighbour, it is warmer and less saturated — and a lift that only
+  // multiplied the class colour came out as pale blue-grey dust. The tint is
+  // applied to the lift alone; grit is the road's own colour, only less of it.
   return uWearTint.rgb * lift - vec3(grit);
 }
 
@@ -560,7 +560,7 @@ float sunReflection(vec3 normal, vec3 view, vec3 light, float alpha, float f0) {
   float distribution = a2 / (3.141593 * denominator * denominator);
   float fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
   float glint = distribution * fresnel / max(4.0 * facing, 0.1);
-
+  // Resolve the LDR highlight before visibility; clipping must not erase shadows.
   return 1.0 - exp(-glint * 10.0);
 }
 `;function Eu(e,t){return Array.from({length:e},(n,s)=>{const o=`(${s}.0*2.39996323)`,i=t?`${s}.0/${e-1}.0`:`(${s}.0+0.5)/${e}.0`;return`vec2(cos(${o}),sin(${o}))*sqrt(${i})`}).join(`,
@@ -570,13 +570,13 @@ uniform vec4 uSunFilter;
 const vec2 sunEdgeTap[4] = vec2[4](${Eu(4,!1)});
 const vec2 sunBlockerTap[9] = vec2[9](${Eu(9,!0)});
 const vec2 sunBlurTap[16] = vec2[16](${Eu(16,!1)});
-
+// long down the sun's ray, as a low sun stretches it, and the disc's own width across
 mat2 sunFootprint() {
   vec2 axis = normalize(uSunRay.xy+vec2(1e-9));
   float sine = inversesqrt(1.0+dot(uSunRay.xy,uSunRay.xy));
   return mat2(axis*uSunFilter.x/(sine*sine),vec2(-axis.y,axis.x)*uSunFilter.x/sine);
 }`,H9=(e,t)=>`
-
+// four taps a texel and a bit round the receiver: the edge alone
 float ${e}Edge(float texel) {
   float lit = 0.0, through;
   for (int i=0; i<4; i++) {
@@ -585,11 +585,11 @@ float ${e}Edge(float texel) {
   }
   return lit/4.0;
 }
-
+// the light at the receiver, \`searchGap\` the most a caster can stand over it
 float ${e}(float searchGap, float texel) {
   mat2 footprint = sunFootprint();
-
-
+  // the widest penumbra the map can throw here under half a texel (a far zoom's map): the filter
+  // below spreads a texel and a bit whatever the search finds, and four taps over that are the edge
   if (length(footprint[0])*searchGap < 0.5*texel) return ${e}Edge(texel);
   float sum = 0.0, blockers = 0.0, through;
   for (int i=0; i<9; i++) {
@@ -597,15 +597,15 @@ float ${e}(float searchGap, float texel) {
     float gap = ${t}(footprint*disk*searchGap + disk*texel*0.75, through);
     if (gap > 0.025) {sum += gap; blockers += 1.0;}
   }
-
+  // no caster within the widest penumbra the map can throw: most of the screen, spared the filter
   if (blockers == 0.0) return 1.0;
   float gap = sum/blockers;
   float lit = 0.0;
   for (int i=0; i<16; i++) {
     vec2 disk = sunBlurTap[i];
-
-
-
+    // One read per tap, at sixteen positions: fewer print a low sun's wide penumbra as bands, and
+    // turning them per texel boils as the map's span follows the zoom. A point compare has no
+    // bilinear tent, so the floor is a whole texel, not the search's 0.75, to soften a contact edge.
     lit += ${t}(footprint*disk*gap + disk*texel, through) > 0.025 ? through : 1.0;
   }
   return lit/16.0;
@@ -614,7 +614,7 @@ uniform sampler2D uSunShadow;
 uniform vec4 uSunRect;
 ${X9}
 float sunLeafDepth = 0.0;
-
+// One read per texel: returns the gap to its caster, and puts the light that caster lets past in through.
 float shadowGap(vec2 uv, vec2 origin, float height, vec2 slope, out float through) {
   through = 1.0;
   if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) return -1024.0;
@@ -624,20 +624,20 @@ float shadowGap(vec2 uv, vec2 origin, float height, vec2 slope, out float throug
   float caster = value.a < 0.5 ? -1024.0 : dot(value.rg, vec2(255.0*256.0, 255.0)) * (1024.0/65535.0);
   float gap = caster - height - dot(slope,(centre-origin)*uSunRect.zw);
   if (sunLeafDepth > 0.0) {
-
+    // Within a crown the painted surface represents a whole shoot. A nearby shoot covers only its filled area.
     float openings = (1.0 - value.a) * 2.0;
     through += openings * clamp(1.0 - gap / sunLeafDepth, 0.0, 1.0);
   }
   return gap;
 }
-
+// the receiver the map is read for (\`sunReceiver\`): its point in the map, height, and plane's slope
 vec2 sunUV, sunSlope;
 float sunHeight;
 float sunGapAt(vec2 offset, out float through) {
   return shadowGap(sunUV+offset/uSunRect.zw, sunUV, sunHeight, sunSlope, through);
 }
 ${H9("sunLight","sunGapAt")}
-
+// the map's point under the sun at \`world\`, pushed off its surface along \`normal\`; false off the map
 bool sunReceiver(vec3 world, vec3 normal, out float texel) {
   if (uSunRect.z <= 0.0) return false;
   texel = uSunRect.z/uSunFilter.w;
@@ -645,12 +645,12 @@ bool sunReceiver(vec3 world, vec3 normal, out float texel) {
   sunUV = (p.xy + uSunRay.xy*p.z-uSunRect.xy)/uSunRect.zw;
   sunHeight = p.z;
   if (any(lessThan(sunUV, vec2(0.0))) || any(greaterThan(sunUV, vec2(1.0)))) return false;
-
+  // Receiver-plane compensation avoids increasing bias as the filter grows on sloping roofs.
   float facing = normal.z-dot(normal.xy,uSunRay.xy);
   sunSlope = facing > 0.08 ? -normal.xy/facing : vec2(0.0);
   return true;
 }
-
+// the map's narrowest filter alone: for a surface whose own texture is coarser than a penumbra
 float sunVisibilityFast(vec3 world, vec3 normal, float leafDepth) {
   sunLeafDepth = leafDepth;
   float texel;
@@ -671,7 +671,7 @@ vec4 foliageDetail(vec2 p, float px) {
   float k = max(px, 0.001) / ${Tu}.0;
   return textureGrad(uFoliageDetail, p / ${Tu}.0, vec2(k, 0.0), vec2(0.0, k));
 }
-
+// Blend surface projections so leaf clusters retain their size on steep canopy sides.
 vec4 foliageSurface(vec3 p, vec3 n, float px, out vec3 slope) {
   vec3 w = pow(abs(n), vec3(4.0));
   w /= max(dot(w, vec3(1.0)), 0.0001);
@@ -695,7 +695,7 @@ int treeRow(float w) { return int(treeKind(w)) * ${ki} + int(fract(w) * ${ki}.0)
 `,q9=.72,K9=.22,Ou=[[Be.heightPerR,Be.drawnUpHeight/Be.drawnUpCrown],[2.3,3.8],[2.5,3.5],[2,3]],Z9=17.31,Ee=e=>e.toFixed(6);Array.from({length:ki},(e,t)=>Math.fround((t+.5)*Math.fround(1/ki)));const J9=(()=>{const e=V9();let t=q9+K9;for(let n=0;n<e.length;n+=8)t=Math.max(t,e[n+2]+Math.max(0,e[n+5])*e[n+3]);return t})();`${j9}${Ee(Be.standScale)}${Ee(Be.swayAmp)}${Ee(Be.swayRate[0])}${Ee(Be.swayRate[1])}${Be.drawnUpChance}${Z9}${Ou.slice(1).map(([e,t],n)=>`if (treeKind(tr.w) == ${n+1}.0) return min(tr.z * mix(${Ee(e)}, ${Ee(t)}, habit), ${Be.maxTreeHeight});`).join(`
   `)}${Ee(Ou[0][0])}${Ee(Ou[0][1])}${Be.maxTreeHeight}${Ee(Be.trunkDraw/(1-Be.trunkTaper/2))}${Ee(Be.trunkSpread)}${Ee(Be.trunkTaper)}${Ee(Be.trunkFlare)}${Ee(Be.trunkFoot)}${Ee(Be.heightPerR)}${Ee(Be.birchGirth)}`;const Q9=`
 #define FOL_SUN (uSunGeo.xy)
-
+// These painted materials share the ground's reference exposure as the sun moves round the board.
 const float REF_SIN = ${Ee(yu.sinEl)};
 const float KEY_LO = ${Ee(yu.cosEl*.5)};
 const float KEY_HI = ${Ee(yu.cosEl*1.7)};

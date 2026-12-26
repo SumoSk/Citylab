@@ -50,7 +50,7 @@ ${r}
 `).length?e=e.replace(`{{${s}}}`,`//-----${s} START-----//
 ${o.join(`
 `)}
-
+//----${s} FINISH----//`):e=e.replace(`{{${s}}}`,"")}return e}const Qc=Object.create(null),MM=new Map;let Ndt=0;function Udt({template:n,bits:t}){const e=Rj(n,t);if(Qc[e])return Qc[e];const{vertex:s,fragment:o}=Wdt(n,t);return Qc[e]=Cj(s,o,t),Qc[e]}function Bdt({template:n,bits:t}){const e=Rj(n,t);return Qc[e]||(Qc[e]=Cj(n.vertex,n.fragment,t)),Qc[e]}function Wdt(n,t){const e=t.map(r=>r.vertex).filter(r=>!!r),s=t.map(r=>r.fragment).filter(r=>!!r);let o=NR(e,n.vertex,!0);o=Fdt(e,o);const i=NR(s,n.fragment,!0);return{vertex:o,fragment:i}}function Rj(n,t){return t.map(e=>(MM.has(e)||MM.set(e,Ndt++),MM.get(e))).sort((e,s)=>e-s).join("-")+n.vertex+n.fragment}function Cj(n,t,e){const s=DR(n),o=DR(t);return e.forEach(i=>{OR(i.vertex,s,i.name),OR(i.fragment,o,i.name)}),{vertex:BR(n,s),fragment:BR(t,o)}}const Gdt=`
     @in aPosition: vec2<f32>;
     @in aUV: vec2<f32>;
 
@@ -550,7 +550,7 @@ uniform sampler2D uMeadowRanks;
 uniform vec4 uWoodland;
 uniform vec4 uUnderstory;
 
-
+// Woodland, river influence, cultivated ground: shared by crowns and their ground.
 vec3 landscapeAt(vec2 P) {
   vec2 warp = vec2(vnoise(P / 173.0 + uFol.zw + 11.0),
                    vnoise(P / 173.0 + uFol.zw + 59.0));
@@ -561,12 +561,12 @@ vec3 landscapeAt(vec2 P) {
   float flood = uWater.x > 0.5
     ? smoothstep(0.015, 0.20, discAt(P, ${RX.toFixed(1)}, 19.7)) : 0.0;
   if (flood > 0.0) {
-
+    // Wet ground supports broken copses; clearing the whole flood corridor left bare riverbanks.
     float riparian = smoothstep(0.42, 0.65,
       fbm2((P + (warp - 0.5) * 70.0) / 65.0 + uFol.zw + 118.0));
     woods = max(woods * (1.0 - flood * 0.30), flood * riparian * 0.9);
   }
-
+  // A broad grass margin with small incursions avoids a smooth cut-out around each copse.
   float regrowth = (fbm2(P / 5.0 + uFol.zw + 27.1) - 0.5) * 0.08;
   float margin = smoothstep(uWoodland.y - 0.08, uWoodland.y + 0.04, stand + regrowth);
   margin *= 1.0 - clearing * 0.80;
@@ -574,7 +574,7 @@ vec3 landscapeAt(vec2 P) {
   return vec3(woods, flood, farm);
 }
 
-
+// Short grass, rough grass, flowering herbs, scrub. Habitat is a proxy, not a hydrology simulation.
 vec4 meadowCommunity(vec2 P, vec3 landscape) {
   vec4 ranks = texture(uMeadowRanks, (P + uFol.zw * 13.0) / ${y1t}.0);
   float moisture = mix(clamp(0.18 + 0.50 * ranks.a + uUnderstory.w, 0.0, 1.0), 0.94, landscape.y);
@@ -4438,7 +4438,7 @@ void main() {
 
 			#define PI 3.14159265359
 
-
+			// Van der Corput radical inverse
 			float radicalInverse_VdC(uint bits) {
 				bits = (bits << 16u) | (bits >> 16u);
 				bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
@@ -4448,22 +4448,22 @@ void main() {
 				return float(bits) * 2.3283064365386963e-10; // / 0x100000000
 			}
 
-
+			// Hammersley sequence
 			vec2 hammersley(uint i, uint N) {
 				return vec2(float(i) / float(N), radicalInverse_VdC(i));
 			}
 
-
-
+			// GGX VNDF importance sampling (Eric Heitz 2018)
+			// "Sampling the GGX Distribution of Visible Normals"
 			// https://jcgt.org/published/0007/04/01/
 			vec3 importanceSampleGGX_VNDF(vec2 Xi, vec3 V, float roughness) {
 				float alpha = roughness * roughness;
 
-
+				// Section 4.1: Orthonormal basis
 				vec3 T1 = vec3(1.0, 0.0, 0.0);
 				vec3 T2 = cross(V, T1);
 
-
+				// Section 4.2: Parameterization of projected area
 				float r = sqrt(Xi.x);
 				float phi = 2.0 * PI * Xi.y;
 				float t1 = r * cos(phi);
@@ -4471,10 +4471,10 @@ void main() {
 				float s = 0.5 * (1.0 + V.z);
 				t2 = (1.0 - s) * sqrt(1.0 - t1 * t1) + s * t2;
 
-
+				// Section 4.3: Reprojection onto hemisphere
 				vec3 Nh = t1 * T1 + t2 * T2 + sqrt(max(0.0, 1.0 - t1 * t1 - t2 * t2)) * V;
 
-
+				// Section 3.4: Transform back to ellipsoid configuration
 				return normalize(vec3(alpha * Nh.x, alpha * Nh.y, max(0.0, Nh.z)));
 			}
 
@@ -4485,13 +4485,13 @@ void main() {
 				vec3 prefilteredColor = vec3(0.0);
 				float totalWeight = 0.0;
 
-
+				// For very low roughness, just sample the environment directly
 				if (roughness < 0.001) {
 					gl_FragColor = vec4(bilinearCubeUV(envMap, N, mipInt), 1.0);
 					return;
 				}
 
-
+				// Tangent space basis for VNDF sampling
 				vec3 up = abs(N.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 				vec3 tangent = normalize(cross(up, N));
 				vec3 bitangent = cross(N, tangent);
@@ -4499,22 +4499,22 @@ void main() {
 				for(uint i = 0u; i < uint(GGX_SAMPLES); i++) {
 					vec2 Xi = hammersley(i, uint(GGX_SAMPLES));
 
-
+					// For PMREM, V = N, so in tangent space V is always (0, 0, 1)
 					vec3 H_tangent = importanceSampleGGX_VNDF(Xi, vec3(0.0, 0.0, 1.0), roughness);
 
-
+					// Transform H back to world space
 					vec3 H = normalize(tangent * H_tangent.x + bitangent * H_tangent.y + N * H_tangent.z);
 					vec3 L = normalize(2.0 * dot(V, H) * H - V);
 
 					float NdotL = max(dot(N, L), 0.0);
 
 					if(NdotL > 0.0) {
-
-
+						// Sample environment at fixed mip level
+						// VNDF importance sampling handles the distribution filtering
 						vec3 sampleColor = bilinearCubeUV(envMap, L, mipInt);
 
-
-
+						// Weight by NdotL for the split-sum approximation
+						// VNDF PDF naturally accounts for the visible microfacet distribution
 						prefilteredColor += sampleColor * NdotL;
 						totalWeight += NdotL;
 					}
@@ -4558,7 +4558,7 @@ void main() {
 				vec3 tangent = normalize( cross( up, outputDirection ) );
 				vec3 bitangent = cross( outputDirection, tangent );
 
-
+				// Truncate the kernel at three standard deviations or at the antipode.
 				float thetaMax = min( 3.0 * sigma, PI );
 				float truncation = 1.0 - exp( - 0.5 * thetaMax * thetaMax / ( sigma * sigma ) );
 
@@ -4567,7 +4567,7 @@ void main() {
 
 				for ( int i = 0; i < SAMPLES; i ++ ) {
 
-
+					// Stratified inverse-CDF sampling of the Gaussian, placed on a golden-angle spiral.
 					float stratum = ( float( i ) + 0.5 ) / float( SAMPLES );
 					float theta = sigma * sqrt( - 2.0 * log( 1.0 - stratum * truncation ) );
 					float phi = float( i ) * GOLDEN_ANGLE;
@@ -4575,7 +4575,7 @@ void main() {
 					vec3 offset = cos( phi ) * tangent + sin( phi ) * bitangent;
 					vec3 sampleDirection = cos( theta ) * outputDirection + sin( theta ) * offset;
 
-
+					// Correct the planar sample density to solid angle.
 					float weight = sin( theta ) / theta;
 
 					accumColor += weight * bilinearCubeUV( envMap, sampleDirection, mipInt );
@@ -4830,16 +4830,16 @@ uint hashBits(ivec2 i, uvec2 key, uint salt) {
   uint h = mix32((uint(i.x) + key.x) ^ (salt * SALT_SPREAD));
   return mix32(h + uint(i.y) + key.y);
 }
-
+// the top 24 bits, which a float holds exactly
 float hash01(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
 
 float vnoise(vec2 p) {
   vec2 f = fract(p);
   vec2 u = f * f * (3.0 - 2.0 * f);
   ivec2 i = ivec2(floor(p));
-
+  // the corners share their row and column terms: (x + 1)K = xK + K, mod 2^32
   uint x0 = uint(i.x) * ${Br(im)}, y0 = uint(i.y) * ${Br(rm)};
-
+  // the four corners as one uvec4, so fxc hashes them together; noiseCorner on the CPU, bit for bit
   uvec4 n = uvec4(x0, x0 + ${Br(im)}, x0, x0 + ${Br(im)}) + uvec4(y0, y0, y0 + ${Br(rm)}, y0 + ${Br(rm)});
   uvec4 m = (n ^ (n >> 13u)) * ${Br(kK)};
   vec4 c = vec4((m ^ (m >> 16u)) >> 8u) * (1.0 / 16777216.0);
@@ -4875,12 +4875,12 @@ vec3 weatherTint(float transmission) {
   return mix(vec3(0.82,0.85,0.89),vec3(1.0),transmission);
 }
 `,Qr=n=>n.toFixed(4),c1=`
-
-
-
+// the heights view's glass: a surface between x and y metres stands as it is,
+// anything else fades to glass; z 1 while lit; w the height the mask's ground
+// pavement stands at, which is a bore's while the view looks at one (roads.ts)
 uniform vec4 uGlass;
-
-
+// What the heights view leaves of a surface at zM metres: all of it on the
+// picked level, glass off it.
 float glassSolid(float zM) {
   if (uGlass.z < 0.5) return 1.0;
   return 1.0 - max(smoothstep(uGlass.y, uGlass.y + ${Qr(Aw)}, zM), 1.0 - smoothstep(uGlass.x - ${Qr(Aw)}, uGlass.x, zM));
@@ -4888,9 +4888,9 @@ float glassSolid(float zM) {
 float glassAt(float zM) {
   return mix(${Qr(Fb)}, 1.0, glassSolid(zM));
 }
-
-
-
+// The 3D world's: a cutting is open to the sky, so on show with the ground as
+// well as at its own depth, as the composite's ground pavement shows it; under
+// is the depth its class goes under the ground at (BORE_Z).
 float glassOn(float zM, float under) {
   return zM < 0.0 && zM > under ? max(glassSolid(zM), glassSolid(0.0)) : glassSolid(zM);
 }`,zK=`
@@ -4926,7 +4926,7 @@ vec2 tileOffset(vec2 vertex) {
 }
 /** the three lattice vertices covering uv: weights, and each one's offset */
 void lattice(vec2 uv, out vec3 w, out vec2 o1, out vec2 o2, out vec2 o3) {
-
+  // to a triangle lattice: skew, then the two halves of the parallelogram
   vec2 sk = mat2(1.0, 0.0, -0.57735027, 1.15470054) * (uv * ${Qr(Gi.patchRatio)});
   vec2 b = floor(sk);
   vec2 fr = fract(sk);
@@ -4947,18 +4947,18 @@ vec3 tileAt(sampler2D tex, vec2 uv, vec2 gx, vec2 gy) {
   vec3 w;
   vec2 o1, o2, o3;
   lattice(uv, w, o1, o2, o3);
-
-
-
-
-
+  // textureGrad, NOT texture, and the gradients come from outside. Each patch
+  // jumps the uv by its own random offset, so the hardware's own derivatives
+  // see a discontinuity at every patch boundary, read it as a surface shrinking
+  // to nothing, and pick the smallest mip there is. The symptom is a blurred
+  // smear along every seam — which looks like a blending mistake and is not.
   vec3 s1 = textureGrad(tex, uv + o1, gx, gy).rgb;
   vec3 s2 = textureGrad(tex, uv + o2, gx, gy).rgb;
   vec3 s3 = textureGrad(tex, uv + o3, gx, gy).rgb;
   vec3 d = w.x * (s1 - 0.5) + w.y * (s2 - 0.5) + w.z * (s3 - 0.5);
-
-
-
+  // variance-preserving: /length(w), not /sum(w) — the latter is the average
+  // that flattens the seams, and length is what keeps three blended patches as
+  // contrasty as one unblended one
   return (0.5 + d * inversesqrt(max(dot(w, w), 1e-4))) * 2.0;
 }
 
@@ -4972,19 +4972,19 @@ vec3 tileMean(sampler2D tex, vec2 uv, vec2 gx, vec2 gy) {
        + w.z * textureGrad(tex, uv + o3, gx, gy).rgb;
 }
 `,IK=`
-
+// the carriageway's aggregate, same packing as uDetail
 uniform sampler2D uPaveDetail;
-
+// x tile metres, y strength, z unused, w lod gate zoom
 uniform vec4 uPaveCfg;
-
-
+// What the traffic has done to the carriageway, in WORLD space (render/wear.ts).
+// r ground lift, g ground grit, b deck lift, a deck grit.
 uniform sampler2D uWear;
-
+// x strength, y lod gate zoom, z response cap, w unused
 uniform vec4 uWearCfg;
-
+// the colour of polished aggregate relative to the class colour, rgb
 uniform vec4 uWearTint;
-
-
+// xy world point at the wear field's top-left texel, zw its world span
+// (height negative, as uWorksRect)
 uniform vec4 uWearRect;
 uniform vec3 uPaveStreet;
 uniform vec3 uPaveAvenue;
@@ -5024,7 +5024,7 @@ float blotchAt(vec2 world) {
 vec3 classMix(float code) {
   float a = smoothstep(0.20, 0.45, code);
   float h = smoothstep(0.45, 0.70, code);
-
+  // street's share is whatever the two above have not claimed
   return vec3(1.0 - a, a * (1.0 - h), h);
 }
 
@@ -5088,11 +5088,11 @@ vec3 wearAt(vec2 world, float deck) {
   vec4 t = texture(uWear, (world - uWearRect.xy) / uWearRect.zw);
   float lift = wearResponse(mix(t.r, t.b, deck), uWearCfg.z);
   float grit = wearResponse(mix(t.g, t.a, deck), uWearCfg.z);
-
-
-
-
-
+  // THE POLISH IS NOT WHITE. Bitumen is blue-black and the aggregate under it
+  // is a warm grey, so the tarmac a tyre has stripped is not merely lighter
+  // than its neighbour, it is warmer and less saturated — and a lift that only
+  // multiplied the class colour came out as pale blue-grey dust. The tint is
+  // applied to the lift alone; grit is the road's own colour, only less of it.
   return uWearTint.rgb * lift - vec3(grit);
 }
 
@@ -5126,7 +5126,7 @@ float sunReflection(vec3 normal, vec3 view, vec3 light, float alpha, float f0) {
   float distribution = a2 / (3.141593 * denominator * denominator);
   float fresnel = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
   float glint = distribution * fresnel / max(4.0 * facing, 0.1);
-
+  // Resolve the LDR highlight before visibility; clipping must not erase shadows.
   return 1.0 - exp(-glint * 10.0);
 }
 `,yx={low:512,medium:1024,high:1024};function R4(n,t){return Array.from({length:n},(e,s)=>{const o=`(${s}.0*2.39996323)`,i=t?`${s}.0/${n-1}.0`:`(${s}.0+0.5)/${n}.0`;return`vec2(cos(${o}),sin(${o}))*sqrt(${i})`}).join(`,
@@ -5136,13 +5136,13 @@ uniform vec4 uSunFilter;
 const vec2 sunEdgeTap[4] = vec2[4](${R4(4,!1)});
 const vec2 sunBlockerTap[9] = vec2[9](${R4(9,!0)});
 const vec2 sunBlurTap[16] = vec2[16](${R4(16,!1)});
-
+// long down the sun's ray, as a low sun stretches it, and the disc's own width across
 mat2 sunFootprint() {
   vec2 axis = normalize(uSunRay.xy+vec2(1e-9));
   float sine = inversesqrt(1.0+dot(uSunRay.xy,uSunRay.xy));
   return mat2(axis*uSunFilter.x/(sine*sine),vec2(-axis.y,axis.x)*uSunFilter.x/sine);
 }`,NK=(n,t)=>`
-
+// four taps a texel and a bit round the receiver: the edge alone
 float ${n}Edge(float texel) {
   float lit = 0.0, through;
   for (int i=0; i<4; i++) {
@@ -5151,11 +5151,11 @@ float ${n}Edge(float texel) {
   }
   return lit/4.0;
 }
-
+// the light at the receiver, \`searchGap\` the most a caster can stand over it
 float ${n}(float searchGap, float texel) {
   mat2 footprint = sunFootprint();
-
-
+  // the widest penumbra the map can throw here under half a texel (a far zoom's map): the filter
+  // below spreads a texel and a bit whatever the search finds, and four taps over that are the edge
   if (length(footprint[0])*searchGap < 0.5*texel) return ${n}Edge(texel);
   float sum = 0.0, blockers = 0.0, through;
   for (int i=0; i<9; i++) {
@@ -5163,15 +5163,15 @@ float ${n}(float searchGap, float texel) {
     float gap = ${t}(footprint*disk*searchGap + disk*texel*0.75, through);
     if (gap > 0.025) {sum += gap; blockers += 1.0;}
   }
-
+  // no caster within the widest penumbra the map can throw: most of the screen, spared the filter
   if (blockers == 0.0) return 1.0;
   float gap = sum/blockers;
   float lit = 0.0;
   for (int i=0; i<16; i++) {
     vec2 disk = sunBlurTap[i];
-
-
-
+    // One read per tap, at sixteen positions: fewer print a low sun's wide penumbra as bands, and
+    // turning them per texel boils as the map's span follows the zoom. A point compare has no
+    // bilinear tent, so the floor is a whole texel, not the search's 0.75, to soften a contact edge.
     lit += ${t}(footprint*disk*gap + disk*texel, through) > 0.025 ? through : 1.0;
   }
   return lit/16.0;
@@ -5180,7 +5180,7 @@ uniform sampler2D uSunShadow;
 uniform vec4 uSunRect;
 ${FK}
 float sunLeafDepth = 0.0;
-
+// One read per texel: returns the gap to its caster, and puts the light that caster lets past in through.
 float shadowGap(vec2 uv, vec2 origin, float height, vec2 slope, out float through) {
   through = 1.0;
   if (any(lessThan(uv, vec2(0.0))) || any(greaterThanEqual(uv, vec2(1.0)))) return -1024.0;
@@ -5190,20 +5190,20 @@ float shadowGap(vec2 uv, vec2 origin, float height, vec2 slope, out float throug
   float caster = value.a < 0.5 ? -1024.0 : dot(value.rg, vec2(255.0*256.0, 255.0)) * (1024.0/65535.0);
   float gap = caster - height - dot(slope,(centre-origin)*uSunRect.zw);
   if (sunLeafDepth > 0.0) {
-
+    // Within a crown the painted surface represents a whole shoot. A nearby shoot covers only its filled area.
     float openings = (1.0 - value.a) * 2.0;
     through += openings * clamp(1.0 - gap / sunLeafDepth, 0.0, 1.0);
   }
   return gap;
 }
-
+// the receiver the map is read for (\`sunReceiver\`): its point in the map, height, and plane's slope
 vec2 sunUV, sunSlope;
 float sunHeight;
 float sunGapAt(vec2 offset, out float through) {
   return shadowGap(sunUV+offset/uSunRect.zw, sunUV, sunHeight, sunSlope, through);
 }
 ${NK("sunLight","sunGapAt")}
-
+// the map's point under the sun at \`world\`, pushed off its surface along \`normal\`; false off the map
 bool sunReceiver(vec3 world, vec3 normal, out float texel) {
   if (uSunRect.z <= 0.0) return false;
   texel = uSunRect.z/uSunFilter.w;
@@ -5211,12 +5211,12 @@ bool sunReceiver(vec3 world, vec3 normal, out float texel) {
   sunUV = (p.xy + uSunRay.xy*p.z-uSunRect.xy)/uSunRect.zw;
   sunHeight = p.z;
   if (any(lessThan(sunUV, vec2(0.0))) || any(greaterThan(sunUV, vec2(1.0)))) return false;
-
+  // Receiver-plane compensation avoids increasing bias as the filter grows on sloping roofs.
   float facing = normal.z-dot(normal.xy,uSunRay.xy);
   sunSlope = facing > 0.08 ? -normal.xy/facing : vec2(0.0);
   return true;
 }
-
+// the map's narrowest filter alone: for a surface whose own texture is coarser than a penumbra
 float sunVisibilityFast(vec3 world, vec3 normal, float leafDepth) {
  return 1.0;
 }
@@ -5289,18 +5289,18 @@ out vec4 finalColor;
 uniform sampler2D uTexture;
 uniform vec4 uColor;
 uniform vec4 uWorldColorAlpha;
-
+// xy physical pixels, zw the screen's extent in texture coordinates
 uniform vec4 uSource;
 
-
+// x grain intensity, y grain screen px per cell, z zoom
 uniform vec3 uGrain;
-
+// the screen's uv to the ground under it, homogeneous (cameraRig.ts glassHomography)
 uniform mat3 uGlass;
-
+// x haze amount, y haze lift, z vignette
 uniform vec3 uAtmo;
 uniform vec2 uVolume;
 uniform sampler2D uAtmosphere;
-
+// x diagnostic desaturate, y diagnostic dim, z value view, w unused
 uniform vec4 uDiag;
 
 uniform vec3 uShadowTint;
@@ -5344,8 +5344,8 @@ vec3 tonemapNeutral(vec3 c) {
   const float startCompression = ${H0(Uu.start)};
   const float desaturation = ${H0(Uu.desaturation)};
 
-
-
+  // Pull the darkest channel toward zero so near-blacks keep their hue
+  // instead of being crushed to a common grey.
   float x = min(c.r, min(c.g, c.b));
   float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
   c -= offset;
@@ -5362,23 +5362,23 @@ vec3 tonemapNeutral(vec3 c) {
 }
 
 void main(void) {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  // ---- the resolve: a screen pixel of a world drawn denser than the screen ----
+  //
+  // The render-scale lever draws the world into a texture with MORE texels
+  // than the screen has pixels, and this pass is where the two meet. One
+  // bilinear tap spans two texels; at 150% a pixel spans one and a half, so
+  // every third texel gets half the weight its neighbours get, and a lane
+  // line comes out alternately sharp and soft along its length — then crawls
+  // as the camera pans, because the phase moves with it. That was never a
+  // supersample, it was aliasing with a bigger bill.
+  //
+  // So when the input is denser than the output, take four bilinear taps a
+  // quarter of an output pixel out from the centre. Their union covers the
+  // pixel's whole footprint at every ratio above one, and at exactly two the
+  // four taps land on the four texel centres and the result is the exact 2x2
+  // box the still capture already relies on. The ratio is read off the
+  // derivative, so the 2x capture and the 1.5x lever need no uniform; below
+  // one it is the single tap this always was, byte for byte.
   vec2 ratio = abs(vec2(dFdx(vTextureCoord.x), dFdy(vTextureCoord.y))) * uSource.xy;
   vec4 src;
   if (max(ratio.x, ratio.y) > 1.05) {
@@ -5394,34 +5394,34 @@ void main(void) {
     src = texture(uTexture, vTextureCoord);
   }
   src *= uColor * uWorldColorAlpha;
-
+  // Pixi's colour is premultiplied; work in straight alpha and restore
   float a = max(src.a, 1e-4);
   vec3 col = src.rgb / a;
 
   float lum = dot(col, vec3(.2126,.7152,.0722));
-
+  // ---- diagnostic mode: flatten the world so debug overlays read ----
   if (uDiag.x > 0.0) {
     col = mix(col, vec3(lum), uDiag.x);
     col *= 1.0 - uDiag.y;
   }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  // ---- vignette: the diorama board falls away at the frame edge ----
+  // ---- value view: the frame with its hue taken away ----
+  //
+  // An author's instrument, not a player's. Colour is the last thing a picture
+  // is read by and the first thing it is judged on, so a scene can separate
+  // beautifully in hue and be mud in value — a green canopy and grey asphalt
+  // half a step apart look like two materials until somebody colour-blind, or
+  // a thumbnail, or a grey day proves they are one. Everything the sun does in
+  // here is a VALUE claim: SILHOUETTE_BOOST, the contact band, the deck's lit
+  // and shaded faces, the foliage treaty's luminance separations. This is how
+  // you see whether those claims are true.
+  //
+  // LAST, after haze and the vignette, deliberately. Those two are value tools
+  // as much as the shadows are — the whole point of the Overview haze is that
+  // the map recedes — so a view that showed the art before them would answer
+  // a question nobody is asking. It sits above the grain for the opposite
+  // reason: grain is per-pixel noise and would only speckle the read.
   if (uDiag.z > 0.0) {
     col = vec3(dot(col, vec3(0.2126, 0.7152, 0.0722)));
   }
@@ -5436,7 +5436,7 @@ vec4 foliageDetail(vec2 p, float px) {
   float k = max(px, 0.001) / ${xx}.0;
   return textureGrad(uFoliageDetail, p / ${xx}.0, vec2(k, 0.0), vec2(0.0, k));
 }
-
+// Blend surface projections so leaf clusters retain their size on steep canopy sides.
 vec4 foliageSurface(vec3 p, vec3 n, float px, out vec3 slope) {
   vec3 w = pow(abs(n), vec3(4.0));
   w /= max(dot(w, vec3(1.0)), 0.0001);
@@ -5461,7 +5461,7 @@ int treeRow(float w) { return int(treeKind(w)) * ${yo} + int(fract(w) * ${yo}.0)
 const float STAND_SCALE = ${Qe(Nt.standScale)};
 const float SWAY_AMP = ${Qe(Nt.swayAmp)};
 const vec2 SWAY_RATE = vec2(${Qe(Nt.swayRate[0])}, ${Qe(Nt.swayRate[1])});
-
+// One tree's draw for one purpose, keyed by the bits of tr.w, which every pass reads unrounded.
 float treeDraw(float w, uint salt) { return hash01(mix32(floatBitsToUint(w) ^ (salt * SALT_SPREAD))); }
 
 /** Where a crown has drifted round its trunk at time t, on the tree's own phase. */
@@ -5492,7 +5492,7 @@ float stemRadius(vec4 tr, float h) {
   float H = crownHeight(tr);
   float girth = tr.z * STEM_DRAW * mix(1.0 - STEM_SPREAD, 1.0 + STEM_SPREAD, treeDraw(tr.w, 97u)) * sqrt(H / (tr.z * ${Qe(Nt.heightPerR)}));
   float flare = STEM_FLARE;
-
+  // a birch is slender for its height, and straight to the ground
   if (treeKind(tr.w) == 2.0) { girth *= ${Qe(Nt.birchGirth)}; flare *= 0.3; }
   float t = clamp(h / H, 0.0, 1.0);
   return girth * (1.0 - STEM_TAPER * t) * (1.0 + flare * exp(-STEM_FOOT * t));
@@ -5500,7 +5500,7 @@ float stemRadius(vec4 tr, float h) {
 
 `,uA=`
 #define FOL_SUN (uSunGeo.xy)
-
+// These painted materials share the ground's reference exposure as the sun moves round the board.
 const float REF_SIN = ${Qe(Li.sinEl)};
 const float KEY_LO = ${Qe(Li.cosEl*.5)};
 const float KEY_HI = ${Qe(Li.cosEl*1.7)};
@@ -5518,12 +5518,12 @@ const float ACCENT_SHARE = ${Qe(Nt.accentShare)};
 
 vec4 crownPalette(vec4 tr) {
   float kind = treeKind(tr.w);
-
+  // A hedge (kind 4) is one planting along its line: the broadleaf green drifts along it.
   if (kind == 4.0) {
     vec3 hedge = mix(uCanopyA, uCanopyB, vnoise(tr.xy / 11.0 + uFol.zw + 2.9));
     return vec4(hedge * mix(vec3(0.92, 0.98, 0.89), vec3(1.06, 1.02, 0.96), vnoise(tr.xy / 7.0 + 81.0)), 0.0);
   }
-
+  // Species colour follows the biome; individual trees vary within that range.
   vec3 leaf = mix(uCanopyA, uCanopyB, fract(tr.w * 7.13));
   float species = 0.0;
   float sp = fract(tr.w * 41.7);
@@ -5577,18 +5577,18 @@ vec3 crownColour(vec4 tr, vec4 palette, vec2 u, float rise, vec3 n, float light,
   const float CLUSTERS = 2.0 / 3.0;
   float tex = 1.0 + CLUSTERS * 0.36 * (clusters.r - 0.5);
   n = normalize(n - leafSlope * leafScale * detail * 0.12 * CLUSTERS);
-
-
+  // the hollows between the masses see less sky than the tops do, and that, not the lambert term,
+  // separates one mass from the next on the side the sun is already missing
   float lit = max(0.0, dot(n, FOL_SUN3));
   float occ = kind > 0.0 ? mix(0.78, 1.0, clamp(rise + 1.0, 0.0, 1.0)) : mix(0.55, 1.0, clamp(rise * 1.6, 0.0, 1.0));
-
+  // a crown of a few pixels cannot show its shape, and a ramp across it is the right thing to spend on it
   lit = mix(0.5 - 0.5 * dot(u, FOL_SUN), lit, shape);
   occ = mix(1.0 - 0.35 * min(1.0, length(u)), occ, shape);
   occ *= hollow * (1.0 - detail * 0.20 * CLUSTERS * (1.0 - smoothstep(0.25, 0.70, clusters.r)));
   tex *= 1.0 + detail * 0.12 * CLUSTERS * (clusters.a - 0.5);
-
+  // an ambient floor, or the shaded half of every tree goes to the same black
   float shade = clamp(CANOPY_AMBIENT + (1.0 - CANOPY_AMBIENT) * lit * light, 0.0, 1.0) * occ * formSide(u);
-
+  // a crown off the green ramp does not get the ramp's shaded side: mixed toward it, it grows a green shadow
   vec3 shadeCol = mix(uCanopyShade, leaf * ACCENT_SHADE, palette.a);
   return mix(mix(shadeCol, leaf, shade) * tex, mix(uBarkShade, uBarkLit, shade * 0.70), bark);
 }
@@ -5610,7 +5610,7 @@ vec3 stemColour(vec4 tr, vec2 n, float sn, float h, float light, float detail) {
   float across = asin(clamp(sn, -1.0, 1.0)) * 1.6 + fract(tr.w) * 37.0;
   vec3 lit = uBarkLit, shade = uBarkShade;
   if (treeKind(tr.w) == 2.0) {
-
+    // a birch is white, with thin dark dashes across it and a dark, rough foot
     lit = vec3(0.90, 0.88, 0.82);
     shade = vec3(0.56, 0.54, 0.50);
     float dash = smoothstep(0.74, 0.78, vnoise(vec2(across * 0.9, h * 16.0)));
@@ -5673,10 +5673,10 @@ float hedgeHit(vec2 g, vec2 v, vec2 C, vec2 dir, vec2 ends, vec4 form, float gro
   float into = 0.0;
   hw = 0.0;
   inside = -1.0;
-
+  // the width moves along the line, so the ray is met again where it last met it
   for (int i = 0; i < 3; i++) {
     vec2 at = g + v * h;
-
+    // The connected mound field varies the top and outline together.
     float w = form.x + form.y * (vnoise((C + dir * at.x) / HEDGE_WANDER_S + uFol.zw + 33.1) - 0.5);
     float mound = hedgeBumps(C + dir * at.x);
     hw = max(0.0, w + form.z * (mound - 0.5) * 1.8);
@@ -5687,7 +5687,7 @@ float hedgeHit(vec2 g, vec2 v, vec2 C, vec2 dir, vec2 ends, vec4 form, float gro
     into = max(0.0, hg - min(back, on)) * (back < on ? -1.0 : 1.0);
     float k2 = 1.0 - into * into / (hg * hg);
     if (k2 <= 0.0) return -1.0;
-
+    // (g.y + v.y h)^2 / hg^2 + h^2 / H^2 = k2, the upper root
     float iw = 1.0 / (hg * hg);
     float A = v.y * v.y * iw + 1.0 / (localHeight * localHeight);
     float B = g.y * v.y * iw;
@@ -5771,24 +5771,24 @@ void main() {
   vec4 w = uUnproject * vec4(ndc, d < 1.0 ? d * 2.0 - 1.0 : 1.0, 1.0);
   vec3 eye = uBankEye, end = w.xyz / w.w;
   bool bare = d >= 1.0;
-
+  // a pixel with no surface looks on to the ground past the world, or up to the far distance
   if (bare) {
     vec3 ray = normalize(end - eye);
     end = eye + ray * (ray.z < -1e-4 ? min(eye.z / -ray.z, 1e5) : 1e5);
   }
-
+  // the ray's run under the haze's highest top; none of it off the site past the haze's start, and it is clear
   float t0 = eye.z > ${Bn(vx)} ? (eye.z - ${Bn(vx)}) / max(eye.z - end.z, 1e-4) : 0.0;
   bool under = end.z < ${Bn(vx)};
   vec3 a = mix(eye, end, min(t0, 1.0));
   float far = offSite(end.xy);
-
+  // past the opaque heart the haze stands to any height: a ray that reaches it is lost in it
   bool lost = far > ${Bn(qh**2)};
   if (!lost && (!under || max(offSite(a.xy), far) < ${Bn(je.fogStart**2)})) discard;
   vec3 colour = vec3(0.0);
   float through = 1.0;
   if (under) {
     vec3 sun = normalize(uBankSun);
-
+    // the ground field read at the run's ends and middle, and taken between them
     vec2 m = mix(a.xy, end.xy, 0.5);
     float h0 = fogHeight(a.xy), h1 = fogHeight(m), h2 = fogHeight(end.xy);
     float ds = length(end - a) / ${Bn(C4)};
@@ -5800,7 +5800,7 @@ void main() {
       float top = hazeTop(p.xy, h);
       float rho = hazeDensity(h, top, p.z);
       if (rho <= 0.0) continue;
-
+      // lit by how much haze stands over it toward the sun: a puff is bright on top and shaded under
       float over = max(top - p.z, 0.0) / max(sun.z, 0.2) * rho;
       vec3 tint = mix(uBankShade, uBankLit, 0.3 + 0.7 * exp(-over));
       float take = through * (1.0 - exp(-rho * ds));
@@ -5894,7 +5894,7 @@ void main() {
   float solid = glassOn(vWorld.z, vUnder);
   float alpha = 1.0;
   if (uGlassPass > 0.5) {
-
+    // a deck off the picked level is a plain tint over what is under it; the ground's glass is the composite's
     if (solid >= 1.0 || vWorld.z < ${qe.toFixed(4)}) discard;
     alpha = glassAt(vWorld.z);
   } else if (solid < 1.0) discard;
@@ -5926,7 +5926,7 @@ out vec2 vPos;
 
 void main() {
   float px = markPixel();
-
+  // relative to P1, so the fragment's distances stay small numbers on a big board
   vec2 a = aP0 - aP1;
   vec2 c = aP2 - aP1;
   bool bent = dot(c, c) > 1e-12;
@@ -5943,7 +5943,7 @@ void main() {
   vec2 lo = vec2(min(dot(a, u), 0.0), -half_);
   vec2 hi = vec2(max(dot(a, u), 0.0), half_);
 #else
-
+  // under a pixel, a pixel at its own share: across, and along a single stroke
   float drawn = max(half_, 0.5 * px);
   weight = min(1.0, half_ * 2.0 / px);
   if (!bent) {
@@ -5952,7 +5952,7 @@ void main() {
     weight *= min(1.0, (len + rounds * half_) / px);
     float short_ = px - len - rounds * drawn;
     if (short_ > 0.0) {
-
+      // only a butt end can be short of a pixel: stretch the butt ends
       float flats = (capA > 0.5 ? 1.0 : 0.0) + (capB > 0.5 ? 1.0 : 0.0);
       a += u * (capA > 0.5 ? -short_ / flats : 0.0);
       c += u * (capB > 0.5 ? short_ / flats : 0.0);
@@ -5980,7 +5980,7 @@ flat in vec2 vWeight;
 flat in vec4 vColour;
 out vec4 finalColor;
 
-
+// distance to a stroke from a to b: a round end is capped, a butt end cut square, a seam runs on
 float stroke(vec2 p, vec2 a, vec2 b, float h, float capA, float capB) {
   vec2 ab = b - a;
   float len = length(ab);
@@ -6049,7 +6049,7 @@ vec3 siteLit(vec3 world, vec3 n, vec4 colour, vec2 surface, vec3 eye, vec3 sun) 
   float roughness = clamp(surface.x,0.12,1.0), metallic = clamp(surface.y,0.0,1.0);
   vec3 f0 = mix(vec3(0.04),colour.rgb,metallic);
   vec3 fresnel = f0+(1.0-f0)*pow(1.0-loH,5.0);
-
+  // Broaden subpixel highlights instead of letting them sparkle as the camera moves.
   vec3 dx = dFdx(n-h), dy = dFdy(n-h);
   float variance = min(0.18,0.25*(dot(dx,dx)+dot(dy,dy)));
   float a2 = min(1.0,pow(roughness,4.0)+variance+uSunFilter.x*uSunFilter.x);
@@ -6066,7 +6066,7 @@ vec3 siteLit(vec3 world, vec3 n, vec4 colour, vec2 surface, vec3 eye, vec3 sun) 
   vec3 indirect = (1.0-skyFresnel)*colour.rgb*(1.0-metallic)*sky*colour.a;
   indirect += environment*skyFresnel*mix(0.4,1.0,colour.a);
   vec3 linear = direct+indirect;
-
+  // Preserve highlight variation before the existing LDR world composite clips it.
   float peak = max(linear.r,max(linear.g,linear.b));
   if (peak > 0.9) linear *= (0.9+0.1*(peak-0.9)/(peak-0.8))/peak;
   return bankShadowed(mix(12.92 * linear, 1.055 * pow(max(linear, vec3(0.0)), vec3(1.0/2.4)) - 0.055, step(vec3(0.0031308), linear)), world, 1.0);
@@ -6130,7 +6130,7 @@ float wireCoverage(float phase) {
   float duty = uWirePattern.y, radius = max(0.5*fwidth(phase),0.0001);
   phase += 0.5*duty;
   float integral = bandIntegral(phase+radius,duty)-bandIntegral(phase-radius,duty);
-
+  // Subpixel wire converges to its covered area, even at grazing angles.
   return mix(clamp(integral/(2.0*radius),0.0,1.0),duty,smoothstep(0.45,1.3,radius));
 }
 float diamondCoverage() {
@@ -6147,7 +6147,7 @@ float mullionCoverage() {
   float spacing = uMullionPattern.x, duty = uMullionPattern.y/spacing;
   float phase = (vLocal.z-uMullionPattern.z)/spacing+duty*0.5;
   float footprint = pixelHeight/spacing;
-
+  // Integrating the periodic bars keeps their true area when several fall inside one pixel.
   float bars = (bandIntegral(phase+footprint*0.5,duty)-bandIntegral(phase-footprint*0.5,duty))/footprint;
   float range = clamp((min(vLocal.z+pixelHeight*0.5,uMullionHeightRange.y)-max(vLocal.z-pixelHeight*0.5,uMullionHeightRange.x))/pixelHeight,0.0,1.0);
   return clamp(bars,0.0,1.0)*range;
@@ -6179,7 +6179,7 @@ ${S3}
 ${y0}
 void main() {
 #ifdef FADE
-
+  // arriving or on its way off the heights view's level, a body is a dither of itself, as world/models.ts's are
   if (vFade < 1.0 && fract(dot(floor(gl_FragCoord.xy), vec2(0.4375, 0.5625)) + 0.03125) > vFade) discard;
 #endif
 #if defined(CUTOUT) && !defined(FINE_WIRE)
@@ -6289,7 +6289,7 @@ void main() {
     ? texture(uVeilDeck, (vWorld.xy - uVeilDeckRect.xy) / uVeilDeckRect.zw).a
     : texture(uVeilGround, (vWorld.xy - uVeilGroundRect.xy) / uVeilGroundRect.zw).a;
 #endif
-
+  // paint takes the light of what it lies on
   fragColor = vec4(litSurface(c.rgb / max(c.a, 1e-4), vWorld, 0.0) * c.a, c.a);
 }`},pm=1.5,a5=8,c5=8,V8=.004,fE=gg(Dn.rail)+V8,mm=n=>n+fE,l7t=5e-4,j8=.02,t2=Ga+.8,h7t=.03,l5=.6,d7t=.02,h5=.5,u7t=1,e2=100,ZL=(gg(_w)-gg(Dn.rail))/2,f7t=fE+dr+j8,Ox=0,Dx=1,q8=2,QL=0,p7t=1;function m7t(n,t,e,s){const o=new qs({rail:3,section:3,level:1}),i=new qs({steel:4,own:1,level:1}),{lines:r,turnouts:a,parts:c}=d1(n,t),l=s&&t.length>0?new rd([x7t(s,t)],4):null,h=(d,u,f)=>l?l.at(d,u,{lo:f-1.25,hi:f+1.25,fallback:NaN,kinds:Vo}):NaN;for(const d of c){const u=d.line.centre,f=u.length,p=Wg(d.line.spec),m=rc(d.line.spec),g=p-Q9,y=Math.abs(d.tracks[0]?.off??0),x=Vf(t8(d.line,t,m)),w=Vf([...d.buried,...d.slab]),b=A=>{const E=Math.min(1,b7t(x,A)/a5);return dr*E*E*(3-2*E)},M=[...x.flatMap(A=>Array.from({length:c5+1},(E,T)=>[A.s0-a5*T/c5,A.s1+a5*T/c5]).flat()),...d.roads.flatMap(A=>[A.s0,A.s1]),...d.slab.flatMap(A=>[A.s0,A.s1])],k=(A,E,T,R)=>{if(E>=dr)return A;const C=A-V8+ZL,z=h(T.x+T.nx*R,T.y+T.ny*R,A);return Number.isNaN(z)?C:Math.min(C,z-ZL)};for(const A of gh(f,[...d.drawn,...d.slab]))ih(o,u,A,M,(E,T,R)=>{const[C,z]=[Math.max(0,T.z),Math.min(0,T.z)],P=b(E),L=yA(p,m,T.z),U=Math.max(L,p+lm),D=U+C*pm;for(const[G,j,st]of[[-D,z,0],[-U,T.z,0],[-p,T.z,0],[-g,T.z,1],[g,T.z,1],[p,T.z,0],[U,T.z,0],[D,z,0]])R(G,k(mm(j),P,T,G)+st*P,G,Ox,p,L,y)},!0);for(const A of gh(f,[...jf(d.slab,f),...d.drawn]))ih(o,u,A,M,(E,T,R)=>{for(const[C,z]of[[-p,0],[-g,dr],[g,dr],[p,0]])R(C,T.z+fE+z,C,Ox,p,p,y)},!0);for(const A of gh(f,[...jf(d.trims,f),...w]))tO(o,u,A,M,m,y);const S=gh(f,d.drawn);for(const[A,E]of[...nO(S,d.roads,!1).map(T=>[T,0]),...nO(S,d.roads,!0).map(T=>[T,1])])for(const T of d.tracks)ih(i,u,A,M,(R,C,z)=>{const P=mm(C.z)+dr+j8;for(const L of[-t2,t2]){const U=T.off+L,D=E?h(C.x+C.nx*U,C.y+C.ny*U,P):NaN;z(U,Number.isNaN(D)?P:Math.max(P,D+h7t),L,QL,E,1-E)}},!1);const _=m+ew;for(const A of gh(f,[...w,...t8(d.line,t,_+l5)]))for(const E of[-1,1])ih(i,u,A,M,(T,R,C)=>{const z=Math.max(0,R.z),P=z*pm>ew?1:0;for(const L of[-l5,l5]){const U=E*_+L;C(U,Math.max(0,z-(Math.abs(U)-m)/pm)+V8+d7t,L,p7t,0,P)}},!1)}a.roads.forEach((d,u)=>{const f=g=>mm(g)+l7t*(u+1),p=gu-Q9,m={s0:0,s1:d.poly.length};for(const g of cY(d.poly).ground)tO(o,d.poly,g,[],aY,0);ih(o,d.poly,m,[],(g,y,x)=>{for(const[w,b]of[[-gu,0],[-p,dr],[p,dr],[gu,0]])x(w,f(y.z)+b,w,Ox,gu,gu,0)},!0),ih(i,d.poly,m,[],(g,y,x)=>{for(const w of[-t2,t2])x(w,f(y.z)+dr+j8,w,QL,0,1)},!1)});for(const d of s4t(r,e))M7t(o,d);return{bed:o.arrays(),steel:i.arrays()}}function tO(n,t,e,s,o,i){ih(n,t,e,s,(r,a,c)=>{const[l,h]=[Math.max(0,a.z),Math.min(0,a.z)],d=yA(0,o,a.z);for(const[u,f]of[[-(d+l*pm),h],[-d,a.z],[d,a.z],[d+l*pm,h]])c(u,mm(f),u,Ox,-1,d,i)},!0)}function g7t(n,t,e,s){const o=t.map(h=>[h.x,h.y,h.railSeg,h.railS,h.roadHeading,h.railHeading,h.roadEdges.left,h.roadEdges.right]),i=ns(d1(n,t).lines,o,e??null),r=[new Ji().run(Array.from(i,h=>h.charCodeAt(0))).push(s?1:0).done()],a=ns(t.map(h=>[h.x,h.y]));let c=0;for(const h of s?.pieces??[]){const d=c>=s.rails;if(c+=h.laid.index.length,!d||!t.some(f=>zZ(f,h.box[0],h.box[2],h.box[1],h.box[3])))continue;let u=eO.get(h.laid);u?.where!==a&&eO.set(h.laid,u={where:a,coords:y7t(h.laid,t)}),r.push(u.coords)}const l=new Float64Array(r.reduce((h,d)=>h+d.length,0));return r.reduce((h,d)=>(l.set(d,h),h+d.length),0),l}const eO=new WeakMap;function y7t({position:n,index:t},e){const s=[];for(let o=0;o<t.length;o+=3){const[i,r,a]=[3*t[o],3*t[o+1],3*t[o+2]];if(IZ(n,i,r,a,e))for(const c of[i,r,a])s.push(n[c],n[c+1],n[c+2])}return Float64Array.from(s)}const zZ=(n,t,e,s,o)=>t<n.x+e2&&e>n.x-e2&&s<n.y+e2&&o>n.y-e2;function IZ(n,t,e,s,o){const[i,r]=[Math.min(n[t],n[e],n[s]),Math.max(n[t],n[e],n[s])],[a,c]=[Math.min(n[t+1],n[e+1],n[s+1]),Math.max(n[t+1],n[e+1],n[s+1])];return o.some(l=>zZ(l,i,r,a,c))}function x7t(n,t){const{pos:e}=n,s=[];for(let o=0;o<n.index.length;o+=3)IZ(e,3*n.index[o],3*n.index[o+1],3*n.index[o+2],t)&&s.push(n.index[o],n.index[o+1],n.index[o+2]);return{pos:e,index:s,kind:n.kind}}function ih(n,t,e,s,o,i){let r=-1,a=-1,c=0,l=0,h;const d=(u,f,p,m,g,y,x=0)=>{n.set(n.vertex(h.x+h.nx*u,h.y+h.ny*u,f,l,p,m,g,y,x),"level",h.z)};for(const[u,f]of w7t(t,e,s)){l=u,h=v7t(t,l,f);const p=n.vertexCount;if(o(l,h,d),c=n.vertexCount-p,r>=0)for(let m=0;m<c-1;m++)n.quad(r+m,r+m+1,p+m+1,p+m);a<0&&(a=p),r=p}if(!(!i||r<0))for(const u of[a,r])for(let f=1;f<c-1;f++)n.tri(u,u+f,u+f+1)}function w7t(n,t,e){const s=[[t.s0,-1]],o=n.cum.length;for(let i=1;i<o-1;i++)n.cum[i]>t.s0+.001&&n.cum[i]<t.s1-.001&&s.push([n.cum[i],i]);for(const i of e)i>t.s0+.001&&i<t.s1-.001&&s.push([i,-1]);return s.push([t.s1,-1]),s.sort((i,r)=>i[0]-r[0]),s.filter((i,r)=>r===0||i[0]-s[r-1][0]>.001||i[1]>=0)}function v7t(n,t,e){if(e<0){const l=pt(n,t);return{x:l.x,y:l.y,z:l.z,nx:l.ty,ny:-l.tx}}const s=n.pts,o=e,i=d5(s[2*o]-s[2*o-2],s[2*o+1]-s[2*o-1]),r=d5(s[2*o+2]-s[2*o],s[2*o+3]-s[2*o+1]),a=d5(i[0]+r[0],i[1]+r[1]),c=1/Math.max(.5,a[0]*r[0]+a[1]*r[1]);return{x:s[2*o],y:s[2*o+1],z:n.zs[o],nx:a[1]*c,ny:-a[0]*c}}function d5(n,t){const e=Math.hypot(n,t);return e<1e-12?[1,0]:[n/e,t/e]}function gh(n,t){return jf(Vf(t),n).filter(e=>e.s1-e.s0>.25)}function nO(n,t,e){const s=[];for(const o of n){const i=t.map(a=>({s0:a.s0-o.s0,s1:a.s1-o.s0})),r=o.s1-o.s0;for(const a of e?gh(r,jf(Vf(i),r)):gh(r,i))s.push({s0:a.s0+o.s0,s1:a.s1+o.s0})}return s}function b7t(n,t){let e=1/0;for(const s of n)e=Math.min(e,t<s.s0?s.s0-t:t>s.s1?t-s.s1:0);return e}function M7t(n,t){const e=mm(t.z),s=e+dr+u7t,o=Ga+U4.wide,i=(h,d,u)=>[t.x+t.tx*h+t.nx*d,t.y+t.ty*h+t.ny*d,u],r=(h,d)=>{const u=n.vertexCount;for(const[f,p,m]of d)n.vertex(f,p,m,0,0,h,0,0,0,t.z);n.quad(u,u+1,u+2,u+3)},[a,c,l]=[-1.9,U4.over,-1.9+U4.plate];r(q8,[i(a,-o,s),i(l,-o,s),i(l,o,s),i(a,o,s)]),r(Dx,[i(l,-o,s),i(c,-o,s),i(c,o,s),i(l,o,s)]),r(q8,[i(a,-o,e),i(a,o,e),i(a,o,s),i(a,-o,s)]),r(Dx,[i(c,-o,e),i(c,o,e),i(c,o,s),i(c,-o,s)]);for(const h of[-o,o])r(Dx,[i(a,h,e),i(c,h,e),i(c,h,s),i(a,h,s)])}let iu;function sO(n,t){iu||(iu=new cK(BMt()),iu.wrapS=iu.wrapT=Bf,iu.anisotropy=4);const e={...t,uBallast:{value:iu},uGround:{value:null},uGroundPerMetre:{value:null},uGlassPass:{value:0}},s={name:"railBed",glslVersion:Pn,side:Je,uniforms:e,vertexShader:k7t,fragmentShader:S7t},o=new Ee(Zs(n),new $n(s));o.renderOrder=1;const i=new Ee(o.geometry,new $n({...s,uniforms:{...e,uGlassPass:{value:1}},forceSinglePass:!0,transparent:!0,depthWrite:!1,blending:wo,blendSrc:ls,blendDst:no}));return i.renderOrder=1.25,{bed:o,glass:i}}function oO(n,t){const e=new $n({name:"railSteel",glslVersion:Pn,side:Je,forceSinglePass:!0,transparent:!0,depthWrite:!1,blending:wo,blendSrc:ls,blendDst:no,uniforms:{...t},vertexShader:_7t,fragmentShader:A7t}),s=new Ee(Zs(n),e);return s.renderOrder=2.2,s}const Le=n=>n.toFixed(5),Ii=n=>`vec3(${pe(n).map(Le).join(", ")})`,LZ=`
 float band(float x, float w, float a, float b) {
@@ -6396,11 +6396,11 @@ void main() {
     float mu = max(fwidth(vRail.x), 1e-3);
     float mv = max(fwidth(vRail.y), 1e-4);
     float near = fadeIn(${Le(GMt)});
-
+    // the toe: ragged close up, and never narrower than a couple of pixels far off
     float rag = near * (${Le(.6*lm)} * sin(dot(vWorld.xy, vec2(2.3, 1.7)) + sign(vRail.y)) + ${Le(.4*lm)} * sin(dot(vWorld.xy, vec2(4.7, -3.1))));
     float toe = min(max(B + rag, 1.3 * cssPx()), max(vSection.y, B + ${Le(lm)}));
     float stone = clamp((toe - v) / mv + 0.5, 0.0, 1.0);
-
+    // stone with no formation of its own (at grade, on a viaduct's slab, a route over a switch's): past its toe is what it lies on
     if (vSection.y <= B + 1e-3) {
       if (stone < 0.5) discard;
       stone = 1.0;
@@ -6453,22 +6453,22 @@ void main() {
   float mv = max(fwidth(v), 1e-4);
   vec4 c = vec4(0.0);
   if (vSteel.z < 0.5) {
-
+    // the head floored at a couple of pixels (RAIL_WEB_STROKE), and the web under it
     float web = clamp(${Le(F4[0])} * cssPx(), ${Le(F4[1])}, ${Le(F4[2])});
     float head = clamp(${Le(N4[0])} * cssPx(), ${Le(N4[1])}, ${Le(N4[2])});
     c = over(c, ${Ii(Qt.void)}, ${Le(Uz[1])} * vSteel.w * rails(v, mv, web * ${Le(Uz[0])}));
     c = over(c, ${Ii(OMt)}, 0.75 * rails(v, mv, web));
     c = over(c, ${Ii(DMt)}, rails(v, mv, head));
   } else {
-
+    // √π/2: a square post with the area of a round one
     float r = 0.886 * clamp(${Le(D4[0])} * cssPx(), ${Le(D4[1])}, ${Le(D4[2])});
     c = over(c, ${Ii(FMt)}, 0.5 * band(v, mv, -r, r) * pulses(u, mu, ${Le($Mt)}, 2.0 * r) * fadeIn(${Le(HMt)}));
   }
-
+  // glass off the heights view's level, as the railway's ink is
   c *= mix(${Le(Fb)}, 1.0, glassOn(vLevel, ${Le(wi.rail)}));
   if (c.a < 1e-4) discard;
   vec3 col = c.rgb / c.a;
-
+  // on the stone the steel takes the stone's light; on a road at grade, the shadow plane's
   bool lit = vOwn > 0.5 || vWorld.z >= ${Le(qe)};
   fragColor = vec4((lit ? railLit(col, vWorld) : col) * c.a, c.a);
 }`,iO=9e-4,E7t=`
@@ -6489,7 +6489,7 @@ uniform vec4 uSunFilter;
 out vec4 fragColor;
 ${vo}
 ${y0}
-
+// the sun's map holds every caster at its own height, a deck as a slab and a building as a column
 float visibility(vec3 p) {
   vec2 uv=(p.xy+uSunRay.xy*p.z-uSunRect.xy)/uSunRect.zw;
   float lit=1.0;
@@ -6502,7 +6502,7 @@ float visibility(vec3 p) {
   return lit;
 }
 void main() {
-
+  // a texel is two pixels square: it takes the nearest surface of the four, so the air off a crown's edge stays in front of it
   ivec2 size=textureSize(uSeenDepth,0), at=ivec2(gl_FragCoord.xy)*2;
   float d=1.0;
   ivec2 px=at;
@@ -6514,11 +6514,11 @@ void main() {
   vec2 ndc=(vec2(px)+0.5)/vec2(size)*2.0-1.0;
   vec4 w=uUnproject*vec4(ndc,d<1.0 ? d*2.0-1.0 : 1.0,1.0);
   vec3 eye=uEye.xyz, end=w.xyz/w.w;
-
+  // the ground the ray comes down to through what the pixel shows, and how high that stands: the air behind it is out of sight
   float k=1.0/eye.z;
   float base=d<1.0 ? clamp(end.z,0.0,eye.z) : 0.0;
   vec2 ground=eye.xy+(end.xy-eye.xy)*eye.z/max(eye.z-end.z,1e-3);
-
+  // down to the ground: a roof's column is ten metres short of a hundred, and the air inside a building is in its shade
   float top=min(120.0,0.9*eye.z);
   float span=top;
   vec3 view=normalize(vec3((eye.xy-ground)*k,1.0));
@@ -6526,14 +6526,14 @@ void main() {
   float mu=dot(-sun,view);
   const float g=0.25;
   float phase=(1.0-g*g)/pow(1.0+g*g-2.0*g*mu,1.5);
-
-
+  // Over the highest caster and what the pixel shows, nothing is shaded: those strata's run is one closed form,
+  // and only the few under it are read in the sun's map.
   float dz=span/16.0;
   float n=clamp(floor((top-max(uSunFilter.y,base))/dz),0.0,16.0);
   float split=top-n*dz;
   float transmission=exp(-${iO}*38.0*(exp(-split/38.0)-exp(-top/38.0))/view.z);
   float scattering=1.0-transmission;
-
+  // Fixed strata are stable under paused traffic; no random frame-to-frame shimmer.
   for(int i=int(n);i<16;i++) {
     float t=(float(i)+0.5)/16.0;
     float z=mix(top,0.0,t);
@@ -6546,18 +6546,18 @@ void main() {
     scattering+=transmission*(1.0-stepT)*visibility(samplePoint);
     transmission*=stepT;
   }
-
+  // a cloud is 70 m across: one read where the run is thickest stands for every stratum's
   float z=mix(base,top,0.25);
   scattering*=phase*0.88*sunlightAt(vec3(mix(ground,eye.xy,z*k),z));
   fragColor=vec4(scattering,transmission,0.0,1.0);
 }`;class OZ{texture=bs.create({width:1,height:1,format:"rgba16float",scaleMode:"linear",antialias:!1});resources={uAtmosphere:this.texture.source,uAtmosphereSampler:this.texture.source.style};mesh;constructor(t){const e=new ds;e.setAttribute("position",new be(new Float32Array([-1,-1,1,-1,1,1,-1,1]),2)),e.setIndex([0,1,2,0,2,3]),e.boundingSphere=new Zo(new kt,1/0);const{uEye:s,uSunShadow:o,uSunRect:i,uSunRay:r,uSunFilter:a,uWeather:c,uWeatherSun:l}=t;this.mesh=new Ee(e,new $n({glslVersion:Pn,name:"air",vertexShader:E7t,fragmentShader:T7t,uniforms:{...Kc,uEye:s,uSunShadow:o,uSunRect:i,uSunRay:r,uSunFilter:a,uWeather:c,uWeatherSun:l},depthTest:!1,depthWrite:!1,blending:ca})),this.mesh.frustumCulled=!1}static drawable(t){return!!t.context?.extensions?.colorBufferFloat}dispose(){this.mesh.geometry.dispose(),this.mesh.material.dispose(),this.texture.destroy(!0)}}const Jn=n=>n.toFixed(4),DZ=`
 const vec2 WIND = vec2(${Jn(yl.dx)}, ${Jn(yl.dy)});
-
+// Bank relief and shadows use the same sun as the foliage.
 #define W_SUN (-uSunGeo.xy)
 #define BANK_LEN (${Jn(cn.bankRise)} * uSunGeo.z / uSunGeo.w)
 
 vec3 waterField(vec2 pos) {
-
+  // Centimetre-scale bank irregularity stays fixed to the ground as the camera moves.
   pos += (vec2(vnoise(pos * 1.7 + 11.3), vnoise(pos * 1.7 + 49.1)) - 0.5) * 0.28;
   if (uWaterDetailRect.z > 0.0) {
     vec2 uv = (pos - uWaterDetailRect.xy) / uWaterDetailRect.zw;
@@ -6571,13 +6571,13 @@ vec3 waterField(vec2 pos) {
 
 float waterAt(vec2 pos) { return waterField(pos).b; }
 
-
+// The camera's fine shoreline mask carries enough samples to resolve a pixel-wide edge.
 float waterline(float cover) {
   float aa = max(fwidth(cover) * 0.5, 0.015);
   return smoothstep(0.5 - aa, 0.5 + aa, cover);
 }
 
-
+// R/G encode biased current only where B says water; on land they encode works.
 vec2 flowAt(vec2 pos) {
   vec3 field = waterField(pos);
   return (field.rg * (255.0 / 127.0) - (128.0 / 127.0)) * smoothstep(0.5, 1.0, field.b);
@@ -6591,7 +6591,7 @@ float bankShade(vec2 world) {
   return 1.0 - lit;
 }
 `,R7t=`${DZ}
-
+// Rotate the sampling disc to avoid repeating eight-cornered scallops along the bank.
 float discAt(vec2 world, float r, float seed) {
   float a = 6.2832 * fbm2(world / (r * 1.9) + seed);
   float c = cos(a);
@@ -6612,10 +6612,10 @@ const vec4 SCRUB_SPEC = vec4(${Jn(cn.scrubCell)}, ${Jn(cn.scrubMin)}, ${Jn(cn.sc
 const float REED_UP = ${Jn(cn.reedWidth)};
 const float REED_WADE = ${Jn(cn.reedWade)};
 const vec4 REED_SPEC = vec4(${Jn(cn.reedCell)}, ${Jn(cn.reedMin)}, ${Jn(cn.reedMax)}, ${Jn(cn.reedChance)});
-
+// Eight spiral taps reach about 0.64 of the disc radius across a straight bank.
 const float STRAND_R = ${Jn(cn.strandWidth/.64)};
 
-
+// Near taps retain narrow banks; far taps carry the normal beyond the submerged shelf.
 vec3 waterRing(vec2 world, float r, float here) {
   float rag = r * (0.82 + 0.36 * fbm2(world / (r * 0.55) + 21.7));
   float acc = 0.0;
@@ -6632,7 +6632,7 @@ vec3 waterRing(vec2 world, float r, float here) {
       crossing = RING[i] * (here >= 0.5 ? -1.0 : 1.0);
     }
   }
-
+  // Opposing banks cancel their gradients at a narrow channel's centre.
   if (length(grad) < 0.05 && nearest < 1e6) grad = crossing;
   return vec3(acc * 0.125, grad);
 }
@@ -6655,7 +6655,7 @@ vec4 bankPlant(vec2 cell, vec4 spec, uint seed) {
     mix(spec.y, spec.z, size * size), cellHash(cell, seed));
 }
 
-
+// Cells only find candidates; full-cell jitter and neighbour rejection set the spacing.
 bool bankPlantFits(vec2 cell, vec4 plant, vec4 spec, uint seed) {
   for (int j = -1; j <= 1; j++)
   for (int i = -1; i <= 1; i++) {
@@ -6667,7 +6667,7 @@ bool bankPlantFits(vec2 cell, vec4 plant, vec4 spec, uint seed) {
   return true;
 }
 
-
+// How likely a reed clump or a bush takes root at pos: a whole plant is chosen at its root, never cut by the bank.
 float bankHabitat(vec2 pos, bool reeds) {
   float side = shoreSide(discAt(pos, STRAND_R, 7.3));
   if (reeds) return smoothstep(0.51, 0.36, bankKind(pos))
@@ -6688,12 +6688,12 @@ const float WET_STR = ${Jn(cn.wetStrength)};
 const float RIP_STR = ${Jn(cn.riparianStrength)};
 const float BANK_SHADE = ${Jn(cn.bankShadow)};
 
-
+// Find the bank on the shared water mask; disc coverage has only nine steps and cannot grade a narrow shore.
 float shoreDistance(vec2 world, vec2 inward, float here) {
   bool wet = here >= 0.5;
   float side = wet ? 1.0 : -1.0;
-
-
+  // Where the ring reaches both banks of a narrow river the gradient can point at either, so the
+  // bank is sought both ways along its line and the nearer taken; the first crossing stops the walk.
   vec2 way = inward * -side;
   float lo = 0.0;
   float hi = 0.0;
@@ -6743,7 +6743,7 @@ float waterAndShore(vec2 world, inout vec3 terrain, out float shingle, out float
   float sideF = clamp(distance / SHORE_M, -1.0, 1.0);
   float land = 1.0 - here;
 
-
+  // fbm2 clusters around 0.5, so bank-type thresholds must stay near its centre.
   float kind = bankKind(world);
   float gravel = smoothstep(0.48, 0.63, kind);
 
@@ -6762,7 +6762,7 @@ float waterAndShore(vec2 world, inout vec3 terrain, out float shingle, out float
       float wet = smoothstep(-faceWidth * 1.5, 0.0, distance);
       vec3 earth = mix(uSiltDry, uSiltWet, wet * 0.85);
       earth *= 0.87 + 0.24 * fbm2(world / 1.25 + 8.8);
-
+      // The exposed slope faces into the channel; its light follows the same sun as the land.
       earth *= 1.0 + dot(nin, W_SUN) * face * 0.28;
       bareBank = sediment * land;
       terrain = mix(terrain, earth, bareBank);
@@ -6779,7 +6779,7 @@ float waterAndShore(vec2 world, inout vec3 terrain, out float shingle, out float
       + 2.5 * smoothstep(5.0, 8.5, bedDistance);
     vec3 transmission = exp(-depth * vec3(2.0, 1.25, 0.95));
 
-
+    // Mineral beds remain legible through the shallow shelf; water absorbs their warm colours first.
     float deposits = fbm2(world / 5.5 + 48.2);
     float stones = fbm2(world / 1.5 + 17.8);
     float gravelBed = smoothstep(0.35, 0.65, deposits);
@@ -6815,33 +6815,33 @@ vec4 waterWaves(vec2 p, float t) {
 struct WaterSurface { vec3 normal; vec3 view; vec3 reflected; float resolved; };
 
 WaterSurface waterSurface(vec2 world, float t, vec2 flow) {
-
-
-
+  // Ripples run at the river's speed or stand still, mixed by how much current there is: slowed
+  // across the current's ease towards the bank, they sheared into streaks there.
+  // A river's full current reads back short of 1 through its bytes and round its bends.
   float current = min(length(flow) / 0.9, 1.0);
   vec4 still = current < 1.0 ? waterWaves(world, t) : vec4(0.0);
   vec4 running = vec4(0.0);
   if (current > 0.0) {
-
+    // Two overlapping advection intervals keep bends from stretching indefinitely.
     float phase = fract(t / 6.0);
     float other = fract(phase + 0.5);
     float blend = 0.5 - 0.5 * cos(phase * 6.283185);
     vec2 run = flow / length(flow) * (6.0 * ${V_.flowSpeed});
     running = mix(waterWaves(world - run * other, t), waterWaves(world - run * phase, t), blend);
   }
-
+  // two unrelated fields mixed keep the ripples' strength
   vec4 waves = mix(still, running, current) * inversesqrt(1.0 - 2.0 * current * (1.0 - current));
   vec3 normal = normalize(vec3(-waves.xy, 1.0));
   vec3 view = reflectionView(world, uRelief.xyz);
-
+  // Unresolved ripples scatter clouds instead of stretching them into sharp stripes.
   vec3 skyNormal = normalize(vec3(-waves.zw * 0.22, 1.0));
   return WaterSurface(normal, view, reflect(-view, skyNormal), 1.0 - smoothstep(0.15, 1.0, gPxM));
 }
 
 /** Deck shadows remain in sunVisible; reflected structures would require another scene pass. */
 vec4 waterReflection(vec2 world, WaterSurface s, float sunVisible) {
-
-
+  // Intersect the reflected ray with the cloud layer. cloudDensityAt projects that
+  // point down the sun ray, so its reflection and its shadow belong to one cloud.
   const float cloudHeight = 600.0;
   vec2 skyPoint = world + s.reflected.xy * (cloudHeight / max(s.reflected.z, 0.1));
   float cloud = cloudDensityAt(vec3(skyPoint, cloudHeight));
@@ -6851,17 +6851,17 @@ vec4 waterReflection(vec2 world, WaterSurface s, float sunVisible) {
   vec3 light = vec3(-uSunGeo.xy * uSunGeo.z, uSunGeo.w);
   float facing = max(dot(s.normal, s.view), 0.0);
   float fresnel = 0.0204 + 0.9796 * pow(1.0 - facing, 5.0);
-
+  // Unresolved sky glints lift the surface even outside the direct sun's narrow reflection.
   float reflection = 0.11 + fresnel * 0.89;
-
-
+  // A ripple's light is the share water reflects straight down, from every angle: scaled by the
+  // reflection, it grew five-fold at a tilt and raised the ripples into lumps.
   float ripple = max(0.0, 0.86 + 3.5 * dot(s.normal.xy, WIND)) - 1.0;
   vec3 color = sky * (reflection + ripple * (0.11 + 0.0204 * 0.89));
 
   float roughness = mix(0.10, 0.055, s.resolved);
   float direct = sunlightAt(vec3(world, 0.0)) * sunVisible * (1.0 - bankShade(world));
   vec3 sun = vec3(sunReflection(s.normal, s.view, light, roughness, 0.0204)) * direct;
-
+  // The scene grade supplies the hour's warmth to both sky and solar reflection.
   return vec4(color + sun * 0.52, reflection);
 }
 `,kg=Jt.blockCell,ff=12,Fi=2**ff,Fv=32-ff,Ss={stepBits:ff,coinBits:Fv,steps:Fi,minSide:Math.ceil(Jt.minSide/kg*Fi),stopArea:Math.round(Jt.stopArea/kg**2*Fi**2),stopChance:Math.round(.45*2**Fv),cutMin:Math.round(Jt.splitMin*Fi),cutSpan:Math.round(Jt.splitSpan*Fi),parcelSalt:233,useSalt:1540483477},u5=kg/Fi,P7t=2**Fv-1;function z7t(n){const{sharePasture:t,shareLey:e,shareCereal:s,shareTilth:o}=Jt;return n<t?"pasture":n<t+e?"ley":n<t+e+s?"cereal":n<t+e+s+o?"tilth":"wood"}function NZ(n){const t=Jt.bearing+(Gn(`grain:${n}`,1)-.5)*(Math.PI/2);return{cos:Math.cos(t),sin:Math.sin(t),theta:t}}const Fx=new Float32Array(2),rO=new Uint32Array(Fx.buffer);function UZ(n){const t=NZ(n);return Fx.set(AK(n)),{cos:t.cos,sin:t.sin,sx:Fx[0],sy:Fx[1],kx:rO[0],ky:rO[1]}}function BZ(n,t,e){const s=(n*e.cos+t*e.sin+e.sx)/kg,o=(-n*e.sin+t*e.cos+e.sy)/kg,i=Math.floor(s),r=Math.floor(o),a=(s-i)*Fi,c=(o-r)*Fi;let l=SK(i,r,e.kx,e.ky,Ss.parcelSalt),h=0,d=0,u=Fi,f=Fi;for(let g=0;g<6;g++){const y=bl(l),x=u-h,w=f-d;if(x*w<Ss.stopArea&&(y&P7t)<Ss.stopChance)break;const b=Ss.cutMin+((y>>>Fv)*Ss.cutSpan>>>ff);if(x>=w){const v=h+(x*b>>>ff);if(Math.min(v-h,u-v)<Ss.minSide)break;a<v?(u=v,l=y+1):(h=v,l=y+2)}else{const v=d+(w*b>>>ff);if(Math.min(v-d,f-v)<Ss.minSide)break;c<v?(f=v,l=y+1):(d=v,l=y+2)}}const p=y3(bl(l^Ss.useSalt)),m=Math.min(a-h,u-a,c-d,f-c)*u5;return{use:p,land:z7t(p),dEdge:m,w:(u-h)*u5,h:(f-d)*u5,lox:i+h/Fi,loy:r+d/Fi}}function I7t(n,t,e){const s=BZ(n,t,e).land;return s==="wood"||s==="pasture"}const Va=(n,t,e)=>{const s=Math.max(0,Math.min(1,(e-n)/(t-n)));return s*s*(3-2*s)};function L7t(n,t,e,s,o){const[i,r,a]=s.habitat.woodland,c=g=>Hf(n/173+e.sx+g,t/173+e.sy+g),l=c(11)-.5,h=c(59)-.5,d=mx((n+l*110)/i+e.sx+93,(t+h*110)/i+e.sy+93),u=Va(.56,.74,Hf(n/55+e.sx+34,t/55+e.sy+34));let f=Va(r,a,d)*(1-u*.96);if(o>0){const g=Va(.42,.65,mx((n+l*70)/65+e.sx+118,(t+h*70)/65+e.sy+118));f=Math.max(f*(1-o*.3),o*g*.9)}const p=(mx(n/5+e.sx+27.1,t/5+e.sy+27.1)-.5)*.08,m=Va(r-.08,r+.04,d+p)*(1-u*.8);return{woods:f,farm:(1-m)*(1-o)}}function O7t(n,t,e){return Va(Jt.hedgeGapLo,Jt.hedgeGapHi,Hf(n/Jt.hedgeGapScale+e.sx+97.1,t/Jt.hedgeGapScale+e.sy+97.1))}function vGt(n,t,e,s,o){const i=Nt.treeCell,r=E=>y3(SK(n,t,e.kx,e.ky,E)),a=(n+.02+.96*r(0))*i,c=(t+.02+.96*r(1431655765))*i,l=BZ(a,c,e).dEdge,{woods:h,farm:d}=L7t(a,c,e,s,o),u=Jt.hedgeWidth/2+Jt.hedgeWander/2+.7,f=Jt.hedgeWidth/2+Jt.hedgeWander*(Hf(a/Jt.hedgeWanderScale+e.sx+33.1,c/Jt.hedgeWanderScale+e.sy+33.1)-.5),p=l<u?(1-Va(f*.55,f+.7,l))*O7t(a,c,e)*d:0,m=mx(n*i/Nt.groveScale+e.sx,t*i/Nt.groveScale+e.sy),[,,,g]=s.habitat.woodland,[y,x]=s.habitat.understory,w=y*(1-Va(3,14,l))*Va(.3,.62,m)*d,b=.012+(g-.012)*Va(.04,.82,h),v=Math.max(s.density*Math.max(w,b),Jt.hedgeTreeKeep*p);if(r(47)>=v)return null;const M=r(93),{canopyMin:k,canopyMax:S,canopySkew:_}=Nt;let A=k+(S-k)*M**_;return A+=(S*(.7+.3*Math.sqrt(M))-A)*h*x,p>.5&&r(121)<1-Jt.standardChance&&(A=Jt.hedgeCrownMin+(Jt.hedgeCrownMax-Jt.hedgeCrownMin)*M),{x:a,y:c,radius:A,stream:M}}const q0=n=>n.toFixed(4),WZ=`
@@ -6931,8 +6931,8 @@ vec2 cellHash2(vec2 cell, uint salt) { return vec2(cellHash(cell, salt), cellHas
  */
 uint parcelDescent(vec2 q, out vec2 at, out uvec2 lo, out uvec2 hi) {
   vec2 block = floor(q);
-
-
+  // the point in steps: the only float a decision reads, so a rounding moves a
+  // boundary by under a millimetre and never re-rolls a parcel
   at = (q - block) * float(FIELD_STEPS);
   uint node = hashBits(ivec2(block), floatBitsToUint(uFol.zw), PARCEL_SALT);
   lo = uvec2(0u);
@@ -6940,17 +6940,17 @@ uint parcelDescent(vec2 q, out vec2 at, out uvec2 lo, out uvec2 hi) {
   for (int k = 0; k < 6; k++) {
     uint h = mix32(node);
     uvec2 s = hi - lo;
-
-
-
+    // past a certain smallness let a coin decide whether to cut again — which
+    // is where the spread of field sizes comes from. The draw's low COIN_BITS
+    // toss it and its top STEP_BITS place the cut.
     if (s.x * s.y < STOP_AREA_S && (h & ((1u << COIN_BITS) - 1u)) < STOP_CHANCE) break;
     uint t = CUT_MIN_S + (((h >> COIN_BITS) * CUT_SPAN_S) >> STEP_BITS);
-
-
-
-
-
-
+    // The sliver guard tests the CHILDREN, not the parent, and that is the
+    // whole of it. Refusing to cut a parcel narrower than two minimum fields
+    // sounds equivalent and is not: the cut falls a third of the way along at
+    // worst, so a parcel of exactly two minimum widths still yields a child of
+    // two thirds of one. It left 50 m slivers in the map — and a sliver does
+    // not read as a small field, it reads as a mistake.
     if (s.x >= s.y) {
       uint m = lo.x + ((s.x * t) >> STEP_BITS);
       if (min(m - lo.x, hi.x - m) < MIN_SIDE_S) break;
@@ -7039,26 +7039,26 @@ float lodIn(float lz, float at) {
  */
 vec3 detailGrain(vec2 P, float lz, float rough) {
   float v = lodIn(lz, uDetailCfg.w);
-
-
+  // strength 0 is the tile not loaded yet, and a white stand-in normal is a
+  // surface tilted 45° — nothing here may run on it
   if (v < 0.01 || uDetailCfg.y <= 0.0) return vec3(1.0);
-
+  // Keep blades at their authored scale; enlarging rough patches made tussocks look like domes.
   vec2 uv = P / uDetailCfg.x;
-
-
-
+  // The mip gradients, worked out rather than measured: this sits inside
+  // divergent control flow where derivatives are undefined, and the mapping is
+  // a uniform scale — one pixel is gPxM metres, one metre 1/tileMetres of tile.
   float k = GRAIN_SOFT * gPxM / uDetailCfg.x;
   vec2 gx = vec2(k, 0.0);
   vec2 gy = vec2(0.0, k);
   vec3 a = tileAt(uDetail, uv, gx, gy);
-
-
+  // xy the normal's tilt, z the sky occlusion — both are averages, so the
+  // plain blend is right for them where the albedo wants the contrasty one
   vec3 nb = tileMean(uDetailN, uv, gx, gy);
   vec3 n = normalize(vec3((nb.xy * 2.0 - 1.0) * rough, 1.0));
   vec3 key = normalize(FOL_SUN3);
-
-
-
+  // relative to a surface with THIS normal's tilt facing no way in particular,
+  // not to flat ground: every tilted normal is darker than flat on average,
+  // and measured against flat the relief sank the whole ground a stop-fraction
   float lit = uDetailCfg.z * (dot(n.xy, key.xy) / key.z);
   vec3 light = max(vec3(0.0), 1.0 + lit * (1.0 + SW_WARM))
              * mix(1.0, nb.z, ${bn(Gi.ao)} * min(rough, 1.0));
@@ -7113,9 +7113,9 @@ void farmWrite(vec2 P, vec4 fld, float u, float w, float lz, inout vec3 col) {
   bool longX = fld.w >= 0.0;
   float across = fld.z;
   float along = abs(fld.w);
-
-
-
+  // round the headland the rows turn through a right angle, so the coordinate
+  // they repeat along swaps — and the two signals cross-fade rather than the
+  // two coordinates, or the frequency would smear through the transition
   float head = 1.0 - smoothstep(HEADLAND - 4.0, HEADLAND, fld.y);
   float lum = 1.0 + HEADLAND_STR * sv * head;
   lum += ROW_STR * sv * mix(rowsAt(across), rowsAt(along), head);
@@ -7123,17 +7123,17 @@ void farmWrite(vec2 P, vec4 fld, float u, float w, float lz, inout vec3 col) {
     lum -= TRAM_STR * sv * mix(tramAt(across), tramAt(along), head);
   }
   if (u >= USE_TILTH) {
-
-
-
-
-
-
-
-
-
-
-
+    // a furrow is a SHAPE and not a stripe, so it is LIT: the ridge takes the
+    // sun on its north-west flank, and the hollow loses more than the ridge
+    // gains, because relief split evenly is embossing
+    //
+    // Two SIGNALS cross-faded, never the two coordinates: across and
+    // along differ by the parcel's own size, so a mix of the two swept
+    // tens of furrow cycles through the four-metre headland band — a chirp
+    // far below the texel pitch that folded into wavy bands and crawled with
+    // every pan. The rows above already do it right; this is the same rule.
+    // And the headland's furrows run the other way, so they take the sun on
+    // the other flank.
     vec2 perp = vec2(-GRAIN.y, GRAIN.x);
     vec2 acrossDir = longX ? perp : GRAIN;
     vec2 alongDir = longX ? GRAIN : perp;
@@ -7163,7 +7163,7 @@ void farmWrite(vec2 P, vec4 fld, float u, float w, float lz, inout vec3 col) {
  */
 float headAt(vec2 d, float R, float sp, float ph, out float core) {
   core = 0.0;
-
+  // Subpixel heads keep their area in a tent filter, rather than vanishing between ground texels.
   float meanR = sp < 0.3 ? 0.78 : (sp < 0.58 ? 0.70 : (sp < 0.8 ? 0.74 : 0.86));
   float lobe = sp < 0.8 ? 1.0 - meanR : 0.0;
   float area = 3.141593 * R * R * (meanR * meanR + 0.5 * lobe * lobe);
@@ -7202,21 +7202,21 @@ vec4 flowersAt(vec2 P, vec4 drift) {
   vec2 base = floor(P / FLOWER_CELL);
   vec3 acc = vec3(0.0);
   float cov = 0.0;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  // THE 3x3 WALK, and the jitter that goes with it, are the same pair the
+  // trees and the scrub already use — this layer was the one scatter in the
+  // pass that had neither, and it showed as a grid of flowers.
+  //
+  // Two faults, and they compound. A clump was placed within 0.15 of a cell of
+  // its centre, so every clump in a drift sat within 39 cm of a 2.6 m lattice
+  // point: the eye reads a lattice from far weaker cues than that. And only
+  // the cell under the pixel was ever consulted, so a clump reaching past its
+  // own boundary was cut off square at it — which is a second, sharper drawing
+  // of the same lattice, in straight lines, along every cell edge.
+  //
+  // A neighbour walk is what makes the jitter affordable: once a point asks
+  // its neighbours too, a clump may sit anywhere in its cell and still be seen
+  // whole from outside it. The head LOD caps its pixel filter's reach below
+  // one cell, so one ring also covers the filtered heads.
   for (int cj = -1; cj <= 1; cj++)
   for (int ci = -1; ci <= 1; ci++) {
     vec2 cell = base + vec2(float(ci), float(cj));
@@ -7251,10 +7251,10 @@ float shingleLift(vec2 world, float detail) {
   if (detail > 0.01) {
     vec2 cell = floor(world / STONE_CELL);
     float take = cellHash(cell, 241u);
-
+    // Low-frequency clustering leaves bare sediment between drifts of shingle.
     if (take < STONE_KEEP * (0.35 + 1.5 * fbm2(world / 3.4 + 66.2))) {
       vec2 pos = (cell + 0.26 + 0.48 * cellHash2(cell, 243u)) * STONE_CELL;
-
+      // Squaring favours small stones.
       float t = cellHash(cell, 245u);
       float R = mix(STONE_MIN, STONE_MAX, t * t);
       vec2 d = world - pos;
@@ -7263,8 +7263,8 @@ float shingleLift(vec2 world, float detail) {
       float face = r > 1e-4 ? dot(d / r, M_SUN) : 0.0;
       float behind = (1.0 - body)
         * (1.0 - smoothstep(R * 0.55, R * 1.7, length(d + M_SUN * (R * 1.15))));
-
-
+      // each stone also keeps its own value, so a bar is a gravel of many
+      // pebbles rather than one pebble laid a thousand times
       float own = cellHash(cell, 247u) - 0.5;
       lift += detail * STONE_STR * (body * (face + own * 0.8) - behind * 0.7);
     }
@@ -7290,11 +7290,11 @@ vec3 fineGround(vec2 P, vec3 col, inout float sward, vec4 w, float lz) {
   if (headv > 0.01 && w.y > 0.003 && w.z > 0.004) {
     vec4 fl = flowersAt(P, vec4(driftColour(P), w.y));
     float k = fl.a * headv * w.z;
-
+    // a head is a touch of colour IN the grass, not a sticker on it
     col = mix(col, mix(col, fl.rgb, FLOWER_BLEND), k);
     sward *= 1.0 - k;
   }
-
+  // the albedo is at full strength once any sward is there, the relief follows the rough
   if (sward > 0.003) col *= mix(vec3(1.0), detailGrain(P, lz, sward), min(1.0, sward * 2.5));
   return col;
 }
@@ -7346,60 +7346,60 @@ precision highp float;
 in vec2 vUV;
 layout(location = 0) out vec4 finalColor;
 
-
+// where the roads are, in WORLD space — the foliage's ground truth (works.ts)
 uniform sampler2D uWorks;
 uniform sampler2D uPlant;
 uniform sampler2D uPaving;
 ${l1}
-
-
-
+// The ground's living surface — grass, water, scrub — composed by the organic
+// pass at a fraction of the frame (see FRAG_ORGANIC) and read by the ground
+// pass in place of composing it per device pixel.
 uniform sampler2D uOrganic;
-
-
+// z 0: uOrganic covers this pass's own frame. Otherwise it is the ground
+// window, which repeats, and xy is its uv per world metre.
 uniform vec4 uOrganicRect;
-
+// …and the weights of the 3D ground's fine detail, beside it (fineGround.ts)
 uniform sampler2D uOrganicFine;
-
+// the ground's material: rgb a mean-1.0 albedo (encoded halved)…
 uniform sampler2D uDetail;
-
+// …and its normal map: rg the normal's xy, b sky occlusion
 uniform sampler2D uDetailN;
-
+// x tile metres, y tint strength, z relief strength, w lod gate zoom
 uniform vec4 uDetailCfg;
-
-
+// xy world point at the works field's top-left texel, zw its world span
+// (height negative: world y climbs as texture rows fall)
 uniform vec4 uWorksRect;
 uniform sampler2D uWaterDetail;
 uniform vec4 uWaterDetailRect;
 uniform vec4 uPlantRect;
-
+// a scatter's chunk (render/scatter.ts): xy its origin cell, zw its size in cells
 uniform vec4 uCells;
 
-
-
+// x pxPerMetre (= camera zoom), y 1/widthCss, z 1/heightCss,
+// w silhouette boost: 0 at City band and above, 1 at maximum zoom-out
 uniform vec4 uView;
-
-
+// xy uv travelled per screen px along the shadow direction, z metres of
+// shadow per metre of height, w cast-shadow alpha
 uniform vec4 uSun;
-
-
-
-
-
-
-
-
+// THE SUN IN WORLD SPACE, which is a different question from uSun's.
+// xy the unit direction a shadow TRAVELS (world, y-up); z cos of the sun's
+// elevation, w its sin — the pair every surface with a normal is lit by.
+//
+// It is a uniform and not a compiled-in constant because the sun moves with
+// the level's hour now (theme.ts, HOURS). Ten shader constants used to be
+// baked off it and every one of them was a level's lighting frozen at whatever
+// hour the module first loaded.
 uniform vec4 uSunGeo;
-
-
-
+// rgb the colour a cast shadow mixes TOWARD — the sky, in world space, per
+// hour; w metres of penumbra per metre the shadow fell (SUN.penumbraPerMetre,
+// which opens up as the sun drops).
 uniform vec4 uShade;
-
-
-
+// xy world coord at uv (0,0), zw world span across the viewport BEFORE the
+// camera's turn — the mapping is uWorldRect.xy + turn(uv * uWorldRect.zw), and
+// worldAt below is the only thing that should ever spell it out.
 uniform vec4 uWorldRect;
-
-
+// The camera's heading as (cos, sin). (1, 0) is north-up, which is what this
+// pass assumed everywhere until the camera could turn.
 uniform vec2 uWorldRot;
 
 /**
@@ -7438,38 +7438,38 @@ vec2 uvDir(vec2 worldDir) {
 vec2 organicUV(vec2 uv) {
   return worldAt(uv) * uOrganicRect.xy + uOrganicRect.zw;
 }
-
-
-
-
-
+// RELIEF DISPLACEMENT — see engine/place.ts, which owns all of this.
+// xy the world point under the lens (the nadir, i.e. the camera centre),
+// z 1/H in reciprocal metres, w the tallest deck in the network in metres
+// (0 on a level with no bridge at all, which is what makes the deck march
+// free there rather than merely cheap).
 uniform vec4 uRelief;
-
+// x grain intensity, y grain world scale, z blotch intensity, w blotch scale
 uniform vec4 uGrain;
-
+// x curb width px, y contact width px, z lit lift, w shade drop
 uniform vec4 uCurb;
-
-
+// x cloud strength, y cloud world scale, zw the cloud field's drift in world
+// metres — WIND times the distance, not the sun (see WIND in theme.ts)
 uniform vec4 uAtmo;
-
+// x terrain variation, y terrain variation scale, zw unused
 uniform vec4 uBoard;
-
+// the site the low cloud stands off (CompositeState.cloud), x0 y0 x1 y1; x1 < x0 with no cloud
 uniform vec4 uCloud;
 bool underCloud(vec2 p) {
   vec2 q = max(max(uCloud.xy - p, p - uCloud.zw), 0.0);
   return uCloud.z > uCloud.x && dot(q, q) > ${ce(qh*qh)};
 }
 
-
+// x foliage density (0 disables all foliage), y unused, zw scatter seed
 uniform vec4 uFol;
-
-
+// The clocks, each its own uniform because a held pass keys on whole uniforms
+// (render/held.ts): the instant the crowns sway to (CompositeState).
 uniform float uSway;
-
+// x enables water; yzw unused.
 uniform vec4 uWater;
 uniform vec3 uWaterDeep;
 uniform vec3 uWaterFoam;
-
+// …and the bank, which is the same country's earth, grass and trees
 uniform vec3 uSiltWet;
 uniform vec3 uSiltDry;
 uniform vec3 uRiparian;
@@ -7499,7 +7499,7 @@ float footwayShare(vec4 p) {
   return clamp(p.g / max(p.a, 1e-3), 0.0, 1.0) * clamp(p.b / max(p.a, 1e-3), 0.0, 1.0);
 }
 
-
+// G/A preserves the footway's antialiased rim when the ground becomes glass.
 vec4 pavingAt(vec2 uv) {
   vec4 p = texture(uPaving, uv);
   return p * (1.0 - (1.0 - glassSolid(0.0)) * footwayShare(p));
@@ -7538,7 +7538,7 @@ ${DK}
 
 
 ${zK}
-
+// the window's own px a metre: it is drawn in plan
 float zoomHere() { return uView.x; }
 ${IK}
 
@@ -7657,8 +7657,8 @@ float roomToGrow(float built) {
  */
 vec3 clearanceAt(vec2 P, float cap) {
   if (builtAt(P).y > 0.35) return vec3(0.0);
-
-
+  // most of a hedge is nowhere near a road: three coarse rings, spaced finer
+  // than any right-of-way is wide, say so before the fine search runs
   float any = 0.0;
   for (int k = 1; k <= 3; k++)
     for (int i = 0; i < 8; i++) any = max(any, builtAt(P + RING[i] * (cap * float(k) / 3.0)).y);
@@ -7807,10 +7807,10 @@ vec4 plantedIn(vec2 c) {
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);
   vec4 t = texture(uPlant, uv);
   if (t.a <= 0.0) return vec4(0.0);
-
-
-
-
+  // the texel is premultiplied; a KEPT planting is written at half alpha
+  // (render/plantings.ts), so the colour is divided back out and the alpha
+  // says whether the trunk may be gated on the works field (w = 1: it may not)
+  // and whether it is one of a row (w = 2)
   t.rgb /= t.a;
   if (t.b <= 0.0) return vec4(0.0);
   return vec4((c + t.rg) * TREE_CELL, t.b * PLANT_R_MAX, t.a < 0.625 ? 1.0 : t.a < 0.875 ? 2.0 : 0.0);
@@ -7825,42 +7825,42 @@ vec4 treeWithSpecies(vec2 c, vec2 pos, float radius, float seed) {
 }
 
 vec4 treeInCell(vec2 c) {
-
-
-
-
-
-
-
-
-
-
-
+  // A PLANTED TREE SHORT-CIRCUITS THE WHOLE SCATTER: the grove field, because a
+  // street row is not a copse; the land-use thinning, because nobody ploughs a
+  // front garden; and the keep draw, because a row with one tree in three
+  // missing is not a row.
+  //
+  // It also skips the GROWN works ring, and must — that ring is the road's own
+  // right-of-way, a street tree stands inside it by definition, and gating on
+  // it would have the road fell every tree that belongs to it. It is still
+  // gated on BARE GROUND, the works field's red channel (carriageway, drive,
+  // pad), which is the whole of drive-avoidance and why nothing on the CPU has
+  // to know where a driveway went.
   vec4 planted = plantedIn(c);
   if (planted.z > 0.0) {
-
-
+    // ...unless its planter vouched for the ground (a car park island, which
+    // the works field cannot resolve on a big board — see Planting.keep)
     if (planted.w != 1.0 && builtAt(planted.xy).x > 0.5) return vec4(0.0);
     float pw = max(cellHash(c, 93u), 1e-3);
-
+    // a row is one kind of broadleaf: no conifer or bleached crown, and each its own green and shape
     if (planted.w > 1.5) return vec4(planted.xy, planted.z, treeCode(0.0, rowSeed(pw)));
-
-
-
-
+    // a street tree is drawn up by the same rule as a wild one, and by the
+    // same hash — the narrowing has to be applied wherever a radius is
+    // MINTED, or treeH multiplies a full-width crown by a drawn-up height and
+    // plants a fourteen-metre bush on the verge
     return treeWithSpecies(c, planted.xy, planted.z * mix(1.0, DRAWN_UP_R, drawnUp(pw)), pw);
   }
 
   float grove = fbm2(c * TREE_CELL / GROVE_SCALE + uFol.zw);
   vec2 pos = (c + 0.02 + 0.96 * cellHash2(c, 0u)) * TREE_CELL;
 
-
+  // Field edges keep standards; the shared habitat supplies copses and clearings.
   vec4 fld = fieldAt(pos);
   vec3 landscape = landscapeAt(pos);
   float farm = landscape.z;
-
-
-
+  // A hedge's END, where it stops short of a road, is often marked by a
+  // full-grown tree. Found per cell: if the line runs through this cell near
+  // an end, the cell's tree moves onto the line and stands as a standard.
   bool endTree = false;
   if (farm > 0.5 && fld.y < TREE_CELL * 0.5) {
     float e = 0.25;
@@ -7892,38 +7892,38 @@ vec4 treeInCell(vec2 c) {
   float room = roomToGrow(builtAt(pos).y);
   if (room <= 0.0) return vec4(0.0);
   float t = cellHash(c, 93u);
-
-
+  // right-skewed on purpose, and measured — see FOLIAGE.canopySkew. Most trees
+  // are small; the big one you notice is the point of the big one.
   float R = mix(CANOPY_MIN, CANOPY_MAX, pow(t, CANOPY_SKEW));
   R = mix(R, mix(CANOPY_MAX * 0.70, CANOPY_MAX, sqrt(t)), landscape.x * uUnderstory.y);
   if (hedge > 0.5) {
-
-
-
+    // in a hedge everything is cut back but the standards — the full-grown
+    // trees left every so often along a line, which are most of what makes a
+    // hedgerow read as older than the field it encloses
     float std = step(1.0 - STANDARD_CHANCE, cellHash(c, 121u));
-
-
+    // Where the hedge stops short of a road (hedgeWidth), its crowns stop too —
+    // left in the gap they were loose blobs by the verge.
     if (endTree) std = 1.0;
     else if (clearanceAt(pos, PLANT_NEAR).x < PLANT_NEAR) return vec4(0.0);
     R = mix(mix(HEDGE_CROWN_MIN, HEDGE_CROWN_MAX, t), R, std);
-
-
+    // an end tree is a MARK: drawn from the ordinary skewed size it came out
+    // hedge-sized and vanished into the hedge it was meant to finish
     if (endTree) R = mix(CANOPY_MAX * 0.6, CANOPY_MAX, t);
   }
-
-
+  // ...and last, because it applies to a cut hedge as much as to a copse: what
+  // a tree keeps of its crown for having grown up in a crowd. See drawnUp.
   float w = max(t, 1e-3);
   R *= mix(1.0, DRAWN_UP_R, drawnUp(w));
   R *= room;
-
-
-
-
-
-
-
-
-
+  // A CROWN MAY LEAN OVER A CARRIAGEWAY AND NOT THROUGH A ROOF. The gate
+  // above cleared only the TRUNK: the grown ring reaches treeClear past a
+  // building's own clear, and a 4 m crown from just outside it still crossed
+  // the roof line — the reported "trees popping out of houses". The ring is
+  // shared with roads, whose overhang is wanted, so the crown's reach is
+  // tested against the BUILDING rung alone: four taps at the crown's edge
+  // less the lean a real eave tolerates, shrinking (never slicing) until it
+  // clears. Two rounds, because the first shrink is a guess at where the
+  // wall is; placed once, so this costs per cell and not per pixel.
   for (int cr = 0; cr < 2; cr++) {
     float reach = R - CROWN_LEAN;
     if (reach <= 0.5) break;
@@ -7950,8 +7950,8 @@ float grassObstruction(vec2 pos) {
   return max(texture(uPaving, uvAt(pos)).a, builtAt(pos).x);
 }
 
-
-
+// A grass or vacant scrub slot can host the floor of its tree cell. The same tree result covers natural,
+// planted and felled trees. Root and satellite shoots stay clear of paving, roofs and water.
 vec4 groundByTree(vec2 c) {
   vec2 tc = floor((c + 0.5) * BUSH_CELL / TREE_CELL);
   if (any(notEqual(c, floor((tc + 0.5) * TREE_CELL / BUSH_CELL)))) return vec4(0.0);
@@ -7960,8 +7960,8 @@ vec4 groundByTree(vec2 c) {
   float t = cellHash(c, 29u);
   float radius = mix(BUSH_MIN, BUSH_MAX, t) * (1.0 + uUnderstory.z * 0.25);
   vec2 toward = (tc + cellHash2(tc, 103u)) * TREE_CELL - tree.xy;
-
-
+  // Shoots establish from the trunk's open soil out to the drip line. Sampling area
+  // gives the broad outer part of a crown more grass than the small, shaded centre.
   float inner = min(stemRadius(tree, 0.0) + radius * 0.5, tree.z);
   float distance = sqrt(mix(inner*inner, tree.z*tree.z, cellHash(tc, 106u)));
   vec2 pos = tree.xy + toward * min(1.0, distance / max(length(toward), 0.001));
@@ -7984,8 +7984,8 @@ vec4 bushInCell(vec2 c) {
   if (roll >= keep) return vec4(0.0);
   vec3 landscape = landscapeAt(pos);
   vec4 community = meadowCommunity(pos, landscape);
-
-
+  // The rank tile has 32 rough-grass patches across. Here a drift spans two scrub cells,
+  // letting groups cross the edge of a copse into the light between trees.
   vec4 ranks = texture(uMeadowRanks, (pos / BUSH_CELL + uFol.zw) / 64.0);
   float drift = smoothstep(0.25, 0.75, ranks.r);
   float moisture = mix(clamp(0.18 + 0.50 * ranks.a + uUnderstory.w, 0.0, 1.0), 0.94, landscape.y);
@@ -8032,13 +8032,13 @@ vec4 stoneInCell(vec2 cell, int slot) {
   if (cellHash(cell, 131u) >= BOULDER_KEEP * smoothstep(BOULDER_LO, BOULDER_HI, train)) return vec4(0.0);
   vec2 pos = (cell + 0.5 + 0.24 * (cellHash2(cell, 177u) - 0.5)) * BOULDER_CELL;
   if (roomToGrow(builtAt(pos).y) < 0.5) return vec4(0.0);
-
-
-
+  // Nobody ploughs around a boulder. A stone survives in pasture, in a wood
+  // and on rough ground; on arable it was levered out and carted to the field
+  // edge generations ago.
   vec4 sfld = fieldAt(pos);
   if (sfld.x >= USE_LEY && sfld.x < USE_WOOD) return vec4(0.0);
   float t = cellHash(cell, 149u);
-
+  // squared, like the strand's shingle: most stones small, a few not
   float R = mix(BOULDER_MIN, BOULDER_MAX, t * t);
   if (slot > 0) {
     vec2 m = cellHash2(cell, 89u + uint(slot - 1) * 17u);
@@ -8071,9 +8071,9 @@ vec3 useColour(float u, vec3 meadow) {
   if (u < USE_CEREAL) return mix(meadow, uHay, 0.86);  // ley, cut and lying pale
   if (u < USE_TILTH) return mix(meadow, uHay, 0.42);   // cereal, standing and greener
   if (u < USE_WOOD) return mix(meadow, uTilth, 0.94);  // turned over
-
-
-
+  // the floor of a wood: barely darker than the meadow — the
+  // crowns and their shadows are what darken a wood, and a floor already
+  // as dark as a crown's shaded side left them nothing to be seen against
   return meadow * WOOD_FLOOR;
 }
 
@@ -8115,8 +8115,8 @@ float farmEdge(vec2 P, float dEdge) {
 float patchwork(vec2 P, vec4 fld, float farm, inout vec3 meadow) {
   float u = fld.x;
   vec3 farmed = useColour(u, meadow);
-
-
+  // every parcel its own value, off its own stream, so no two neighbours drift
+  // together and none of it correlates with the land use
   farmed *= 1.0 + TINT_SPREAD * (fract(u * 17.13) - 0.5) * 2.0;
   float share = farm * farmEdge(P, fld.y);
   meadow = mix(meadow, farmed, share);
@@ -8164,12 +8164,12 @@ void main(void) {
   }
   vec4 paved = pavingAt(vUV);
 
-
+  // The living surface, composed at a fraction of the frame — see FRAG_ORGANIC.
   vec4 organic = texture(uOrganic, organicUV(vUV));
   vec4 fine = texture(uOrganicFine, organicUV(vUV));
   vec3 terrain = organic.rgb;
 
-
+  // One connected surface mask; grain is continuous in world space across sites.
   if (paved.b > .003) {
     float code = paved.r / max(paved.b, .001);
     float footway = footwayShare(paved);
@@ -8185,10 +8185,10 @@ void main(void) {
     vec3 gravel = vec3(.49,.47,.40);
     vec3 limestone = vec3(.76,.71,.60);
     vec3 sand = vec3(.69,.62,.49);
-
-
+    // a roundabout's truck apron (see islands.ts): terracotta setts, standing
+    // proud of the carriageway with the footway's lit edge
     vec3 apron = ${Hu(Qt.apron)} * rim;
-
+    // a car park on a parcel: the street's own asphalt, so its mouth runs on into the road
     if (code > .157 && code < .219) stone = paveMaterial(world, vec3(1.0, 0.0, 0.0), 0.0, 0.0, 0.0) * rim;
     vec3 surface = code < .157 ? apron : code < .36 ? stone : code < .555 ? gravel
       : code < .68 ? poolAt(world) : code < .81 ? limestone : code < .93 ? ${Hu(f6.deck)} : sand;
@@ -8196,7 +8196,7 @@ void main(void) {
     terrain = mix(terrain, surface, paved.b);
   }
 
-
+  // a median's bed: mown lawn
   float bed = paved.b > .003 ? 0.0 : paved.r;
   if (bed > .003) {
     float mown = 1.0;
@@ -8207,9 +8207,9 @@ void main(void) {
 
   float open = 1.0 - paved.b;
   finalColor = vec4(terrain, organic.a * open);
-
+  // the drift is where heads may stand, not how many: the paving takes how many
   finalDetail = vec4(fine.x * open, fine.y, fine.zw * open);
-
+  // a lawn: G with no surface (render/paving.ts), which the verge is not cleared across (world/roadside.ts); a bed, the top half
   finalLawn = vec4((paved.g + bed) * 0.5 * open, 0.0, 0.0, 1.0);
 }
 `,V7t=`${_d}
@@ -8220,7 +8220,7 @@ layout(location = 1) out vec4 finalDetail;
 void main(void) {
   gPxM = pxMetres();
   vec2 world = worldAt(vUV);
-
+  // the grade's cloud covers it whole: nothing drawn here is seen
   if (underCloud(world)) {
     finalColor = vec4(0.0);
     finalDetail = vec4(0.0);
@@ -8234,10 +8234,10 @@ void main(void) {
 
 
 
-
+  // how much of this pixel is open sward, and how rough — see finalColor
   float sward = 0.0;
   float rough = 1.0;
-
+  // the fine detail's weights (fineGround.ts): the farm's writing, the drift, its heads, the shingle
   vec4 fine = vec4(0.0);
 
   if (uFol.x > 0.0) {
@@ -8253,10 +8253,10 @@ void main(void) {
     fine.xz *= meadow;
   }
 
-
-
-
-
+  // The sward's material is laid in the ground pass at full resolution — a
+  // tussock is exactly the edge this pass is too coarse to carry — so what
+  // goes across is how much of this pixel is grass, times how rough it is.
+  // Blending is off on this pass (Engine), so the alpha arrives as written.
   float code = min(sward * rough * SWARD_ENC, 1.0);
   finalColor = vec4(terrain, code);
   finalDetail = fine;
@@ -8264,14 +8264,14 @@ void main(void) {
 `,j7t=`${_d}
 ${Ad}
 void main(void) {
-
-
-
+  // one fragment is one cell, addressed off gl_FragCoord: the pixel centre is
+  // exact, so the cell a texel answers for and the cell a reader asks about
+  // can never disagree, whatever projection the quad was drawn under
   vec2 c = uCells.xy + floor(gl_FragCoord.xy);
   vec4 tr = treeInCell(c);
   if (tr.z <= 0.0) { finalColor = vec4(0.0); return; }
-
-
+  // relative to the cell's own world origin, which a float32 holds to sub-millimetres where a
+  // kilometre's coordinate would not; where it stands and not where the wind has it
   finalColor = vec4(tr.xy - c * TREE_CELL, tr.z, tr.w);
 }
 `,q7t=`${_d}
@@ -8360,7 +8360,7 @@ void main(void) {
     lo = lo2;
     hi = hi2;
   }
-
+  // in steps, on bounds every cell works out alike, so a line on a cell's edge falls to one cell
   float row = lc.y - block.y * CELLS_A_BLOCK;
   float steps = float(FIELD_STEPS) / CELLS_A_BLOCK;
   if (lo.y < row * steps || lo.y >= (row + 1.0) * steps) return;
@@ -8371,7 +8371,7 @@ void main(void) {
   float b = min(e1, c0.x + HEDGE_CELL);
   if (b - a < 0.02) return;
 
-
+  // the line ends where the parcel does, unless the parcel past it has its edge on the same line
   float lim0 = a - HEDGE_HW;
   float lim1 = b + HEDGE_HW;
   bool end0 = false;
@@ -8388,7 +8388,7 @@ void main(void) {
     if (end1) lim1 = e1;
   }
 
-
+  // the stretches the hedge stands on, and of those the one that most covers this piece
   int n = int(ceil((lim1 - lim0) / SCAN));
   float best0 = 0.0, best1 = -1.0, back = NO_END, on = NO_END;
   float start = lim0;
@@ -8399,7 +8399,7 @@ void main(void) {
     if (i > n) break;
     float t = mix(lim0, lim1, float(i) / float(n));
     bool now = hedgeStands(vec2(t, y), across);
-
+    // one bisect site: fxc inlines hedgeEdge at each call, and a start and a stop never share an i
     float edge = i > 0 && now != was ? hedgeEdge(prev, t, y, across) : t;
     if (now && !was) {
       start = i == 0 ? lim0 : edge;
@@ -8421,7 +8421,7 @@ void main(void) {
     prev = t;
   }
   if (best1 - best0 < 0.02) return;
-
+  // grain-frame metres from the cell's corner, which the scatter turns into the world's
   vec2 mid = unturn(vec2(0.5 * (best0 + best1), y), across) - c * HEDGE_CELL;
   finalColor = vec4(mid, 0.5 * (best1 - best0), (across ? 1.0 : 0.0) + 2.0 * (back + 64.0 * on));
 }
@@ -8444,7 +8444,7 @@ out vec2 vShade;
 out float vLevel;
 out float vUnder;
 void main() {
-
+  // main's bandAlpha, taken as a size: what would shimmer at the zoom where it stands folds away
   float on = shrink.w > 0.0 ? smoothstep(log(shrink.w), log(shrink.w * ${Uo(qo)}), log(zoomAt(position))) : 1.0;
   vec3 p = position - (1.0 - on) * shrink.xyz;
   vWorld = p;
@@ -8466,11 +8466,11 @@ in vec2 vShade;
 in float vLevel;
 in float vUnder;
 out vec4 fragColor;
-
+// a retaining wall's facing panels, square and laid half a panel over each row: x the panel's own hash, y m to its nearest joint
 void main() {
-
+  // what stands for a road off the picked level is gone: its glass is the road's own
   if (glassOn(vLevel, vUnder) < 1.0) discard;
-
+  // a cutting's or bore's wall seen from its back is seen through the earth behind it, which hides it
   if (uCut > 0.5 && dot(vNormal, cameraPosition - vWorld) < 0.0) discard;
   vec3 n = normalize(vNormal);
   float light = mix(.92,1.,step(.65,abs(n.z)));
@@ -8504,7 +8504,7 @@ in float vUnder;
 in float vFacing;
 out vec4 fragColor;
 void main() {
-
+  // a face seen from its back is not drawn (SOLID_FRAG): the earth there stays shut
   if (vZ >= 0.0 || vFacing < 0.0 || ${n?"uGlass.w < 0.0":"(vZ <= vUnder && uGlass.w >= 0.0)"} || glassOn(vLevel, vUnder) < 1.0) discard;
   fragColor = vec4(0.0);
 }`}}const FAt={glslVersion:Pn,side:Je,forceSinglePass:!0,transparent:!0,depthWrite:!1,blending:wo,blendSrc:ls,blendDst:no,stencilWrite:!0,vertexShader:`
@@ -8575,7 +8575,7 @@ flat out vec4 vSeg;
 out float vLot;
 void main() {
   float zoom = zoomAt(vec3(position.xy, 0.0));
-
+  // as far as a verge can wander, its floor or the contact band reach, and a pixel for the edge
   float reach = max(VERGE_W * RAG_MAX, max(VERGE_PX, uCurb.y) / zoom) + 1.0 / zoom;
   float rim = length(outward);
   vWorld = position.xy + outward * reach;
@@ -8615,20 +8615,20 @@ float roadside(vec2 P, float lz, inout vec3 col, inout float sward, inout vec4 f
     float rag = 0.65 + 0.7 * fbm2(P / 7.3 + uFol.zw + 3.7);
     float width = VERGE_W * mix(1.0, 0.35, clamp(-vLot, 0.0, 1.0));
     float near = ringShare(d, max(width * rag, VERGE_PX / zoom));
-
+    // soil beside the kerb; grass interrupts the outer fringe in small patches
     float regrowth = fbm2(P / 0.85 + uFol.zw + 9.2);
     float fringe = 1.0 - smoothstep(0.12, 0.36, near);
     clear = smoothstep(0.02, 0.34, near) * mix(0.92, 0.25 + 0.75 * smoothstep(0.28, 0.65, regrowth), fringe);
-
-
-
+    // the meadow is cleared, not a site's paving, a lawn or the water; a raised approach's toe
+    // clears across a lawn, but not a top at grade that Float32 rounding lifts a hair (vLot ~ -1e-6),
+    // nor a median's bed (the top half of \`lawn\`), walled in, which no machine reaches
     clear *= smoothstep(0.0, 0.5, sward) * (1.0 - (vLot < -0.01 ? clamp(2.0 * lawn - 1.0, 0.0, 1.0) : min(1.0, 2.0 * lawn))) * vKeep;
   }
   if (clear > 0.003) {
     col = mix(col, bareGround(P), clear);
     float vergeK = clear * lodIn(lz, LOD_VERGE);
     if (vergeK > 0.003) {
-
+      // the soil keeps the ground's grain rather than becoming a flat ribbon
       float grainLuma = dot(detailGrain(P, lz, sward), vec3(0.2126, 0.7152, 0.0722));
       vec3 soil = mix(col * mix(1.0, grainLuma, 0.65), VERGE_COL * grainLuma, VERGE_TINT);
       col = mix(col, soil, vergeK);
@@ -8640,7 +8640,7 @@ float roadside(vec2 P, float lz, inout vec3 col, inout float sward, inout vec4 f
     fine.x *= (1.0 - clear) * (1.0 - vergeK);
     fine.z *= 1.0 - clear;
   }
-
+  // the sky the road takes from the ground beside it, as a ring the contact band wide finds it
   return ringShare(d, uCurb.y / zoom) * CONTACT_A * vKeep;
 }
 `,Ti=256;let s2;function eEt(){if(!s2){const t=new Float32Array(Ti*Ti*4);let e=8731;const s=()=>(e=Math.imul(e,1664525)+1013904223|0,(e>>>0)/4294967296);for(let o=0;o<2;o++){const i=o===0?36:16;for(let r=0;r<i;r++){const a=o===0?9+Math.floor(s()*29):2+Math.floor(s()*6),c=Math.round((s()-.5)*a*1.1),l=s()*Math.PI*2,h=1/Math.sqrt(i*.5),d=Math.hypot(a,c),u=a/d*h,f=c/d*h,p=new Float32Array(Ti),m=new Float32Array(Ti);for(let g=0;g<Ti;g++){const y=g/Ti*a*Math.PI*2+l;p[g]=Math.sin(y),m[g]=Math.cos(y)}for(let g=0;g<Ti;g++){const y=g/Ti*c*Math.PI*2,x=Math.sin(y),w=Math.cos(y);for(let b=0;b<Ti;b++){const v=m[b]*w-p[b]*x,M=(g*Ti+b)*4+o*2;t[M]+=v*u,t[M+1]+=v*f}}}}s2=new Uint8Array(t.length);for(let o=0;o<t.length;o++)s2[o]=Math.round(128+Math.max(-1,Math.min(1,t[o]/3))*127)}const n=new r1(s2,Ti,Ti);return n.name="water slopes",n.wrapS=n.wrapT=Bf,n.magFilter=Vs,n.minFilter=el,n.generateMipmaps=!0,n.needsUpdate=!0,n}const nEt=.55,o2=2,mO=["uFol","uBoard","uDetailCfg","uFlowerA","uFlowerB","uFlowerCore","uTerrainBase","uTerrainShade","uTerrainLift","uWater","uWaterFoam"];class sEt{mesh;coverage;roadside;water;roof;open;worksShapes=[];positions=new Float32Array(12);facePositions=new Float32Array(12);ripple={value:0};slopes=eEt();constructor(t){const e=l=>{const h=new ds;return h.setAttribute("position",new be(l,3)),h.setIndex([0,1,2,0,2,3]),h.boundingSphere=new Zo(new kt,1/0),h},s=e(this.positions),o={...t,...Object.fromEntries([...mO,"uWindow","uWindowFine","uWindowLawn","uDetail","uDetailN","uPerMetre","uCurb","uWorks","uWorksRect","uWaterDetail","uWaterDetailRect"].map(l=>[l,{value:null}])),uWind:{value:0},uRipple:{value:0},uWaterSlopes:{value:this.slopes}},i={...o,uRipple:this.ripple},r=(l,h={})=>new $n({name:"ground",glslVersion:Pn,defines:h,uniforms:o,vertexShader:l,fragmentShader:xO,side:Je,stencilWrite:!0,stencilWriteMask:0,stencilFunc:sd,stencilRef:pn.cut,stencilFuncMask:pn.cut}),a=l=>new $n({name:"ground",glslVersion:Pn,defines:{...l.defines,FACE:""},uniforms:i,vertexShader:l.vertexShader,fragmentShader:xO,side:Je,transparent:!0,depthWrite:!1,polygonOffset:!0,polygonOffsetFactor:-1,polygonOffsetUnits:-1,blending:wo,blendSrc:ls,blendDst:no,blendSrcAlpha:ls,blendDstAlpha:no,stencilWrite:!0,stencilWriteMask:pn.water,stencilFunc:sd,stencilRef:pn.water,stencilFuncMask:pn.water,stencilZPass:Wf});this.roof=new Ee(new ds,Object.assign(r(oEt,{ROOF:""}),{transparent:!0,depthWrite:!1,polygonOffset:!0,polygonOffsetFactor:1,polygonOffsetUnits:1,blending:wo,blendSrc:ls,blendDst:no,blendSrcAlpha:ls,blendDstAlpha:no,stencilWriteMask:pn.roof,stencilRef:pn.roof,stencilFuncMask:pn.roof,stencilZPass:Wf})),this.roof.frustumCulled=!1,this.roof.renderOrder=4,this.roof.visible=!1,this.open=new Ee(this.roof.geometry,new $n({...Y8(!1),stencilRef:pn.roof,stencilWriteMask:pn.roof,uniforms:{uGlass:t.uGlass}})),this.open.frustumCulled=!1,this.open.renderOrder=3.9,this.mesh=new Ee(s,r(yO)),this.mesh.frustumCulled=!1,this.mesh.renderOrder=-1;const c=r(yO);c.fragmentShader="precision highp float; out vec4 fragColor; void main() { fragColor = vec4(0., 0., 0., 1.); }",c.depthWrite=!1,this.coverage=new Ee(s,c),this.coverage.frustumCulled=!1,this.coverage.renderOrder=-1.5,this.coverage.visible=!1,this.roadside=new Ee(new ds,r(QAt,{ROADSIDE:""})),this.roadside.frustumCulled=!1,this.roadside.renderOrder=-1,this.roadside.visible=!1,this.water=[this.roadside,this.mesh].map((l,h)=>{const d=new Ee(h===0?l.geometry:e(this.facePositions),a(l.material));return d.frustumCulled=!1,d.renderOrder=h-2,d.visible=!1,d})}setRoads(t,e,s){this.roadside.geometry.dispose(),this.roadside.geometry=this.water[0].geometry=t,this.roof.geometry.dispose(),this.roof.geometry=this.open.geometry=s,this.worksShapes=e,this.roadside.visible=!0,this.roof.visible=this.open.visible=(s.index?.count??0)>0}dispose(){this.slopes.dispose(),this.mesh.geometry.dispose(),this.mesh.material.dispose(),this.coverage.material.dispose(),this.roadside.geometry.dispose(),this.roadside.material.dispose();for(const t of this.water)t.material.dispose();this.water[1].geometry.dispose(),this.roof.geometry.dispose(),this.roof.material.dispose(),this.open.material.dispose()}set(t,e){this.coverage.visible=e,this.mesh.renderOrder=e?2.1:-1,this.mesh.material.depthFunc=e?Zw:td;const[s,o,i,r]=t.rect;gO(this.positions,this.mesh.geometry,s,o,i,r);const a=t.waterBounds,c=Math.max(s,a[0]-o2),l=Math.max(o,a[1]-o2),h=Math.min(i,a[2]+o2),d=Math.min(r,a[3]+o2),u=t.values.uWater[0]>.5&&h>c&&d>l;u&&gO(this.facePositions,this.water[1].geometry,c,l,h,d);const f=this.mesh.material.uniforms;f.uWindow.value=t.texture,f.uWindowFine.value=t.fine,f.uWindowLawn.value=t.lawn,f.uDetail.value=t.detail,f.uDetailN.value=t.detailN,f.uPerMetre.value=t.perMetre,f.uWind.value=x3(t.time),this.ripple.value=t.time,this.water[0].visible=u&&this.roadside.visible,this.water[1].visible=u,f.uCurb.value=t.curb,f.uWorks.value=t.works,f.uWorksRect.value=t.worksRect,f.uWaterDetail.value=t.water,f.uWaterDetailRect.value=t.waterRect;for(const p of mO)f[p].value=t.values[p]}}function gO(n,t,e,s,o,i){n[0]===e&&n[1]===s&&n[6]===o&&n[7]===i||(n.set([e,s,0,o,s,0,o,i,0,e,i,0]),t.getAttribute("position").needsUpdate=!0)}const Zl=n=>n.toFixed(6),yO=`
@@ -8714,25 +8714,25 @@ in float vFacing;
 out vec4 fragColor;
 void main() {
 #ifdef ROOF
-
+  // the heights view lays its tunnel level in the ground's place, and the ground over it as glass
   if (vZ >= 0.0 || vFacing < 0.0 || (uGlass.z > 0.5 && uGlass.y < 0.0 && vLevel >= uGlass.x)) discard;
 #endif
-
+  // the metres a pixel spans, here under the lens, before any branch leaves the derivatives undefined
   gWaterDx = dFdx(vWorld);
   gWaterDy = dFdy(vWorld);
   gPxM = max(length(gWaterDx), length(gWaterDy));
   vec3 at = vec3(vWorld, 0.0);
 #ifdef FACE
-
+  // the water's face alone, premultiplied, drawn every frame over its box: a dry pixel leaves before the sun is read
   float water = waterline(waterAt(vWorld));
   if (water <= 0.004) discard;
   fragColor = vec4(vec3(.39,.69,.79)*water,water);
 #else
 #ifndef ROOF
-
+  // HH2 V7: lightweight, world-aligned ground reference. No plants, extra meshes or draw calls.
   if (uFol.x <= 0.0) {
     vec3 grass = vec3(.749,.835,.749);
-
+    // World-space grid. Derivative-based antialiasing and fade prevent distant moire.
     vec2 pixel = max(fwidth(vWorld), vec2(0.0001));
     vec2 g20 = abs(fract(vWorld / 20.0 + 0.5) - 0.5) * 20.0 / pixel;
     vec2 g100 = abs(fract(vWorld / 100.0 + 0.5) - 0.5) * 100.0 / pixel;
@@ -8750,7 +8750,7 @@ void main() {
   vec4 g = texture(uWindow, uv);
   vec4 fine = texture(uWindowFine, uv);
   vec3 col = g.rgb;
-
+  // a weight times a rough: the grain's relief follows the product
   float sward = g.a / ${Zl(ZZ)};
 #ifdef ROADSIDE
   float contact = roadside(vWorld, lz, col, sward, fine, texture(uWindowLawn, uv).r);
@@ -8761,7 +8761,7 @@ void main() {
   col = sunShaded(col, at, visibility);
   fragColor = vec4(col, 1.0);
 #ifdef ROOF
-
+  // a median's bed (the top half of the lawn) is the road's over the bore, not the ground's
   fragColor *= mix(${Zl(nEt)}, 1.0, clamp(2.0 * texture(uWindowLawn, uv).r - 1.0, 0.0, 1.0));
 #endif
 #endif
@@ -8809,9 +8809,9 @@ flat out vec4 vTree;
 out vec2 vGround;
 void main() {
   vTree = plant;
-
+  // laid on the ground at the root, which the wind does not move
   vGround = plant.xy + position.xy * plant.z * 0.72;
-
+  // over the roadside's skirt, under the road tops
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vGround, ${wr(aQ+.001)}, 1.0);
 }`,jEt=`
 precision highp float;
@@ -8828,13 +8828,13 @@ ${kd}
 void main() {
   float dm = length(vGround - vTree.xy);
   float rs = stemRadius(vTree, 0.0);
-
+  // under the crown a haze; hard by the stem, the ground its foot shuts the sky from, so the trunk stands in the grass
   float haze = (1.0 - smoothstep(0.12, 0.72, dm / vTree.z)) * mix(0.10, 0.18, uWeather.w);
-
+  // gone well inside the quad's edge, however thick the stem against its crown
   float x = max(dm - rs, 0.0) / (rs * 1.2);
   float ring = ${wr(Nt.stemContact)} * exp(-x * x) * (1.0 - smoothstep(0.3, 0.6, dm / vTree.z));
   float c = 1.0 - (1.0 - haze) * (1.0 - ring);
-
+  // none on the pavement or the water a crown leans over
   vec3 w = texture(uWorks, (vGround - uWorksRect.xy) / uWorksRect.zw).rgb;
   c *= smoothstep(0.55, 1.5, uLens.x * gl_FragCoord.w * ${wr(vE)}) * (1.0 - smoothstep(0.1, 0.4, max(w.x, w.z)));
   if (c <= 0.0) discard;
@@ -8842,7 +8842,7 @@ void main() {
 }`,w5=CEt(),qEt=`
 precision highp float;
 const float TREE_LAYERS[${w5.length}] = float[${w5.length}](${w5.map(n=>n.toFixed(4)).join(", ")});
-
+// The colour must land at exactly the depth the separately linked coverage program wrote.
 invariant gl_Position;
 uniform mat4 modelViewMatrix;
 uniform mat4 projectionMatrix;
@@ -8886,12 +8886,12 @@ void main() {
   vTreeView = vec3(part, smoothstep(0.55, 1.5, zoom * ${wr(vE)}), smoothstep(3.0, 8.0, zoom));
   float ph = fract(tr.w) * 6.2832;
   mat2 turn = mat2(cos(ph), sin(ph), -sin(ph), cos(ph));
-
-
+  // The CPU sorts by the same world point. Each outgoing triangle has already reached the
+  // position and paint of the next mesh before the index buffer changes.
   float radiusPx = plant.z * zoomAt(vec3(base, 2.0 * plant.z));
   float seam = part < 1.5 ? ${wr(yQ)} : ${wr(yE)};
   float collapse = part < 3.5 ? 1.0 - smoothstep(seam, 1.5 * seam, radiusPx) : 0.0;
-
+  // the middle model's leaves stand for the near model's: as many layers as its leaf area is short
   float layers = TREE_LAYERS[int(treeKind(tr.w))];
   vLayers = part < 1.5 ? mix(1.0, layers, collapse) : part < 3.5 ? layers : 1.0;
   vec3 local = mix(position.xyz, coarse.xyz, collapse) * ${wr(Sg)};
@@ -8917,7 +8917,7 @@ void main() {
 uniform vec4 uSun;
 vec3 plantDiffuse(vec3 pigment, vec3 normal, float incidence, float beam) {
   vec3 irradiance = diffuseSky(normal) + (SUN_RADIANCE / 3.14159265) * incidence * beam;
-
+  // The authored pigments are in sRGB's power-law range. The decode and encode cancel to one power.
   return max((pigment + 0.055) * pow(irradiance, vec3(1.0 / 2.4)) - 0.055, vec3(0.0));
 }
 float plantLight(vec3 at, float visibility) {
@@ -8958,8 +8958,8 @@ void main() {
 #ifndef TREE_COVERED
   a = vTreeView.y;
   if (crown) {
-
-
+    // At subpixel scale one painted bough represents overlapping shoots. Accumulate their
+    // transmittance; six needle layers and eight broadleaf layers match the full-detail grove.
     float far = vTreeView.x < 1.5 ? 0.0 : 1.0 - smoothstep(2.0, ${wr(yE*1.5)}, tr.z / pxv);
     float gap = 1.0 - leaves.a, gap2 = gap * gap, gap4 = gap2 * gap2;
     bool conifer = mod(treeKind(tr.w), 2.0) > 0.5;
@@ -9066,7 +9066,7 @@ void main() {
   vec2 dir = hedgeDir(plant.w);
   vec2 perp = vec2(-dir.y, dir.x);
   vec4 form = hedgeForm(plant.w);
-
+  // a pixel past its widest, so a hedge thinner than a pixel still lands on a sample
   float px = 1.0 / zoomAt(vec3(plant.xy, 0.0));
   vec2 xy = plant.xy + dir * (position.x * (plant.z + px)) + perp * (position.y * (form.x + 0.5 * form.y + form.z + px));
   vWorld = vec3(xy, position.z * form.w);
@@ -9101,9 +9101,9 @@ void main() {
   vec2 g = G - piece.xy;
   vec3 q;
   float hw, inside;
-
+  // met half a pixel wide of itself, so the rim is the share of the pixel the hedge covers either side of its edge
   float h = hedgeHit(vec2(dot(g, dir), dot(g, perp)), vec2(dot(ray.xy, dir), dot(ray.xy, perp)), piece.xy, dir, hedgeEnds(piece), form, 0.5 * pxv, q, hw, inside);
-
+  // past its own piece the hedge is the next piece's to draw
   if (h < 0.0 || abs(q.x) > piece.z) discard;
   vec3 at = vec3(G + ray.xy * h, h);
   vec2 P = at.xy;
@@ -9198,9 +9198,9 @@ vec3 posed(vec3 p, vec4 shape) {
 }
 vec3 placed(vec3 position) {
   vec3 p = posed(position * aShape.xyz, aShape);
-
+  // the body sways on its springs: the roof shifts, the tyres stay where they are
   p.xy += p.z * aBody.xy;
-
+  // and is pitched to its road about its middle, which stands on it
   float g = aBody.z;
   float k = inversesqrt(1.0 + g * g);
   p.xz = vec2(p.x - g * p.z, g * p.x + p.z) * k;
@@ -9231,7 +9231,7 @@ void main() {
   vNormal = vec3(c * n.x - s * n.y, s * n.x + c * n.y, n.z);
   vUv = uv;
   vRole = role;
-
+  // the paint is sRGB, as the 2D fleet's tints are, and is lit as linear light
   vPaint = aPaint;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(vWorld, 1.0);
 }`,TTt=`
@@ -9253,7 +9253,7 @@ ${y0}
 ${W_t}
 void main() {
   if (vClip > 0.0) discard;
-
+  // a car on its way in or off the heights view's level is a dither of itself
   if (vPaint.a < 1.0 && fract(dot(floor(gl_FragCoord.xy), vec2(0.4375, 0.5625)) + 0.03125) > vPaint.a) discard;
   if (vRole > 3.5) {
     fragColor = vec4(vPaint.rgb, 1.0);
@@ -9433,10 +9433,10 @@ void main() {
   } else if (kind == ${rtt}) {
     m = vec3(1.0);
   } else if (kind == ${ctt}) {
-
+    // white on the concrete: the ground near doubled under the line
     m = vec3(1.0 + 0.85 * joint(abs(L.x), vMark.x, px));
   } else if (kind == ${ltt}) {
-
+    // blue, with the sign on it white as a line is, arriving with a car park's (render/strips/lots.ts)
     vec2 q = abs(L) - vMark.xy;
     float inside = 1.0 - smoothstep(-0.5 * px, 0.5 * px, max(q.x, q.y));
     vec2 S = vec2(-L.x, L.y);
@@ -9534,7 +9534,7 @@ uniform mat3 uTransformMatrix;
 uniform mat3 uGround;
 out vec2 vUV;
 void main() {
-
+  // the affine matrices keep the third component, which is the lens's w
   vec3 clip = uProjectionMatrix * uWorldTransformMatrix * uTransformMatrix * (uGround * vec3(aPosition, 1.0));
   gl_Position = vec4(clip.xy, 0.0, clip.z);
   vUV = aUV;
@@ -9754,10 +9754,10 @@ in float vHeight;
 ${T1}
 void main() {
   float coverage = texture(uTreeLeaves, vUv).a;
-
+  // Only the closest leaf survives depth testing. Holes must leave deeper foliage and wood in the map.
   if (coverage <= ${(Ov[0]+Ov[1])/2}) discard;
   castShade(vHeight, 1.0);
-
+  // At one texel per painted shoot the atlas stores the fraction of its area occupied by leaves.
   ivec2 tiles = ivec2(${xQ}, 2);
   int shootMip = int(log2(float(textureSize(uTreeLeaves, 0).x / tiles.x)));
   float shootCoverage = texelFetch(uTreeLeaves, ivec2(vUv * vec2(tiles)), shootMip).a;
@@ -9812,35 +9812,35 @@ uniform sampler2D uStreak;
 uniform sampler2D uPatch;
 uniform float uDeck;
 uniform vec4 uGrain;
-
+// x mottle amplitude, y lane width over band half-width, zw unused
 uniform vec4 uMottle;
 
 void main(void) {
-
+  // spread: the profile read wider or narrower than the band — see aAlong.y
   vec2 p = texture(uProfile, vec2(vUV.x, 0.5 + (vUV.y - 0.5) / vAlong.y)).rg;
-
-
-
-
-
+  // TWO READS OF EACH NOISE, at scales that share no period. One read of a
+  // tiling noise IS a period, and on a straight road at Street zoom a period
+  // is exactly what the eye finds: the same streak every fourteen metres, the
+  // same blotch every forty. The second read at 2.63x (and 1.71x) puts the
+  // repeat beyond the length of any road on the board.
   float streak =
     (texture(uStreak, vec2(vAlong.x / uGrain.x, vUV.y)).r * 0.6 +
      texture(uStreak, vec2(vAlong.x / (uGrain.x * 2.63) + 0.37, vUV.y * 0.7 + 0.3)).r * 0.4) * 2.0 - 1.0;
-
+  // (not "patch" — a reserved word in GLSL ES, and the compiler says so tersely)
   float pour =
     (texture(uPatch, vWorld / uGrain.z).r * 0.55 +
      texture(uPatch, vWorld / (uGrain.z * 1.71) + vec2(0.23, 0.61)).r * 0.45) * 2.0 - 1.0;
   float m = (1.0 + uGrain.y * streak) * (1.0 + uGrain.w * pour);
   float lift = p.r * vWeight.x * m;
-
+  // the grit takes the pour but not the streak: grit is what is NOT driven on
   float grit = p.g * vWeight.y * (1.0 + uGrain.w * pour);
 
-
-
-
-
-
-
+  // THE MOTTLE: the surface under the tracks, not the tracks. A second, larger
+  // read of the pour noise laid across the whole lane, signed into whichever
+  // channel it belongs to — and windowed by a raised cosine at LANE PITCH, so
+  // that adjacent lanes' windows sum to exactly one and the road's blotches
+  // run across it without a seam at any lane line. This is most of what a
+  // close-up of tarmac actually is; the tracks are what sits on top of it.
   float x = (vUV.y - 0.5) * 2.0 / uMottle.y; // lateral, in lane widths
   float win = abs(x) < 1.0 ? 0.5 + 0.5 * cos(3.14159265 * x) : 0.0;
   float blotch =
