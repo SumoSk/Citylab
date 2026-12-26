@@ -7,7 +7,7 @@ import{k as f,o as B,w as p,c as he,T as R,Y as de,y as le,R as P,x as A,l as T,
 
                     vUv = (aPosition + 1.0) / 2.0;
 
-                    // flip dem UVs
+
                     vUv.y = 1.0 - vUv.y;
                 }`,fragment:`
                 in vec2 vUv;

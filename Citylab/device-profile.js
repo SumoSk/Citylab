@@ -31,28 +31,3 @@
   globalThis.__HH2_V13_PROFILE__ = Object.freeze({tier,forced,gpu:gpu||'unknown',...profiles[tier]});
 })();
  
-if (new URLSearchParams(location.search).get('debug') === '1') {
-  let count=0, last=0, worst=0, latest=0;
-  globalThis.__HH2_V131_RENDER_SAMPLE__ = now => {
-    if (last && now-last<1000) worst=Math.max(worst,now-last);
-    last=now; count++;
-  };
-  const start=()=>{
-    const el=document.createElement('output');
-    el.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99999;background:#14231ded;color:white;padding:6px 9px;font:11px monospace;pointer-events:none;white-space:pre';
-    document.body.append(el);
-    let at=performance.now();
-    const reset=()=>{count=last=worst=latest=0;at=performance.now();};
-    document.addEventListener('visibilitychange',reset);
-    const timer=setInterval(()=>{
-      const now=performance.now(), elapsed=now-at;
-      if(document.hidden){reset();return;}
-      latest=Math.round(count*1000/Math.max(1,elapsed));
-      const p=globalThis.__HH2_V13_PROFILE__;
-      el.textContent=`World render ${latest} FPS | gap ${worst?worst.toFixed(1)+' ms':'–'}\n${p?.tier??'desktop/classic'}${p?.forced?' (test)':''} | DPR cap ${p?.dprCap??2}`;
-      count=worst=0;at=now;
-    },1000);
-    window.addEventListener('pagehide',e=>{if(!e.persisted){clearInterval(timer);delete globalThis.__HH2_V131_RENDER_SAMPLE__;} });
-  };
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
-}

@@ -1,4 +1,4 @@
-/* Original local launcher skin; scope to title screen only. */
+
 .title-screen:has(.sm-menu-brand)::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(13,29,23,.94),rgba(13,29,23,.70) 32%,rgba(13,29,23,0) 77%);}
 .title-screen:has(.sm-menu-brand) .ts-panel{--margin:clamp(24px,7vw,120px);gap:clamp(16px,3vh,30px);top:50%;max-height:calc(100% - 64px);overflow:auto;scrollbar-width:thin;padding:4px 6px 8px 0;}
 .title-screen .sm-menu-brand{color:#f4f6f1;font-family:system-ui,sans-serif;}
@@ -15,7 +15,7 @@
 .title-screen .sm-menu-footer a:hover,.title-screen .sm-menu-footer a:focus-visible{text-decoration:underline;}
 @media(max-width:600px){.title-screen:has(.sm-menu-brand)::before{background:linear-gradient(0deg,#10231eee,#10231eaa 64%,#10231e22)}.title-screen:has(.sm-menu-brand) .ts-panel{top:50%;gap:14px;}.title-screen .sm-menu-kicker{margin-bottom:9px}.title-screen .sm-menu-heading{font-size:clamp(45px,12vw,74px)}.title-screen:has(.sm-menu-brand) .ts-menu .act{padding:8px 12px;min-height:36px;}}
 
-/* HH2 compact top HUD (touch screens only). */
+
 @media (any-pointer:coarse) {
   .app-root > :is(.home-bar,.hud-meters,.peak-strip,.transport,.lab-bar) {
     zoom:calc(var(--ui-zoom, 1) * .78);
@@ -41,7 +41,7 @@
   body:has(.app-root) #hh2-touch-controls {top:calc(max(6px,env(safe-area-inset-top)) + 83px)}
 }
 
-/* HH2 standalone navigation and mode-specific HUD. */
+
 .hh2-private-dialog .hh2-menu-item{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;margin:6px 0;padding:9px 12px;gap:2px}
 .hh2-private-dialog .hh2-menu-item small{font-size:11px;opacity:.76}
 .hh2-private-dialog .hh2-menu-close{display:block;width:100%;margin-top:12px}
@@ -55,7 +55,7 @@ html[data-hh2-mode="sandbox"] .app-root>.peak-strip{display:none!important}
 
 .hh2-private-dialog .hh2-menu-section{font-size:12px;font-weight:700;color:#687d6b;margin:14px 0 5px;border-bottom:1px solid #dfe7d8;padding-bottom:5px}
 
-/* Highway2 flat surfaces. Keep the native controls, sizing and status colours. */
+
 html body #hh2-editor-control {--hh2-paper:#fafcfb;--hh2-blue:#17678a}
 html body #hh2-editor-control :is(.hh2-e-top,.hh2-e-panel),
 html body .hh2-private-dialog, html body #hh2-touch-controls {
