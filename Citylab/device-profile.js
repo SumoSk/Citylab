@@ -1,4 +1,4 @@
-// HH2 V13.1: local-only hardware hints; unknown capabilities are not low-end.
+ 
 (() => {
   const n = navigator, q = new URLSearchParams(location.search);
   const mobile = /iPhone|iPad|iPod|Android/i.test(n.userAgent) ||
@@ -30,7 +30,7 @@
   };
   globalThis.__HH2_V13_PROFILE__ = Object.freeze({tier,forced,gpu:gpu||'unknown',...profiles[tier]});
 })();
-// Opt-in only: actual successful calls to the engine's paced world renderer.
+ 
 if (new URLSearchParams(location.search).get('debug') === '1') {
   let count=0, last=0, worst=0, latest=0;
   globalThis.__HH2_V131_RENDER_SAMPLE__ = now => {

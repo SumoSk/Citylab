@@ -1,4 +1,4 @@
-// HH2 V10 private editor: server-validated PIN sessions and named level saves.
+ 
 const API='https://jeqbyhzbpivscsduwkcj.supabase.co/functions/v1/hh2-private-levels';
 const KEY='sb_publishable_yEaGo1wDqb4qehdi702eMQ_ZqyVcHuf';
 const SESSION='smcity.hh2.private.session.v1';
@@ -30,8 +30,8 @@ export async function authorizeBoot(){
  if(valid()){try{await request('check');return;}catch{remember(null);}}
  await authenticate();
 }
-// Recheck on focus and expiry without running a poll in every frame.
-let checking=false;async function recheck(){if(gate||checking)return;if(!valid()){remember(null);void authenticate();return;}checking=true;try{await request('check');}catch{/* Unauthorized requests re-open login; transient network errors leave the current work intact. */}finally{checking=false;}}
+ 
+let checking=false;async function recheck(){if(gate||checking)return;if(!valid()){remember(null);void authenticate();return;}checking=true;try{await request('check');}catch{ }finally{checking=false;}}
 window.addEventListener('focus',()=>{if(window.__hh2PrivateBooted)void recheck();});setInterval(()=>{if(window.__hh2PrivateBooted&&!valid())void recheck();},15000);
 async function logout(){if(!confirm('ออกจากระบบ? งานที่ยังไม่ได้บันทึกอาจสูญหาย'))return;try{if(valid())await request('logout');}catch(e){alert('ออกจากระบบบนเครื่องนี้ แต่ยกเลิก session บนเซิร์ฟเวอร์ไม่ได้: '+e.message);}finally{remember(null);location.reload();}}
 function dateText(value){try{return new Intl.DateTimeFormat('th-TH',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value));}catch{return '';}}

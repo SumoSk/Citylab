@@ -444,7 +444,7 @@ float concreteShare(float code) {
  * over the whole composited world (see grade.ts).
  */
 float blotchAt(vec2 world) {
-  return (fbm2(world / uGrain.w) - 0.5) * uGrain.z;
+  return 0.0;
 }
 
 /**
@@ -530,36 +530,7 @@ vec3 wearAt(vec2 world, float deck) {
 }
 
 vec3 paveMaterial(vec2 world, vec3 w, float con, float code, float deck) {
-  vec3 base = paveColor(w);
-  if (con > 0.003) {
-    // where in the band the fill sits is that slab's own pour: two
-    // neighbouring drives read as two jobs done in two summers
-    float t = clamp((code - DRIVE_CODE_MIN) / DRIVE_CODE_SPAN, 0.0, 1.0);
-    base = mix(base, uPaveConcrete * (0.93 + 0.14 * t), con);
-  }
-  vec3 col = base * (1.0 + blotchAt(world));
-  // The chippings. Same treatment as the ground's tile and the same answer to
-  // the old objection that asphalt is a value and not a photograph: it IS a
-  // value at the zooms where a road is a ribbon, which is why this is gated,
-  // and it is a surface made of stones at the zooms where you can see one.
-  // Mean-1.0 normalisation means the class colours still decide which grey —
-  // a highway is no lighter or darker for having grain in it.
-  float v = uPaveCfg.y * smoothstep(uPaveCfg.w, uPaveCfg.w * ${oo(Tr)}, zoomHere());
-  if (v > 0.01) {
-    float k = 1.0 / max(zoomHere() * uPaveCfg.x, 1e-4);
-    vec3 a = tileAt(uPaveDetail, world / uPaveCfg.x, vec2(k, 0.0), vec2(0.0, k));
-    // luminance only: a road is one hue, and letting a photograph of somebody
-    // else's asphalt vote on which hue undoes the class palette's whole job
-    col *= mix(1.0, dot(a, vec3(0.2126, 0.7152, 0.0722)), v);
-  }
-  // …and the traffic, over the aggregate rather than under it: the polish is
-  // what the tyres did to these stones, so it multiplies the surface the stones
-  // already made. Same gate as the grain, and for the same reason — both are
-  // claims about what the road is MADE of, and neither may arrive before the
-  // road has lanes in it.
-  float wg = uWearCfg.x * smoothstep(uWearCfg.y, uWearCfg.y * ${oo(Tr)}, zoomHere());
-  if (wg > 0.002) col *= 1.0 + wearAt(world, deck) * wg;
-  return col;
+  return mix(paveColor(w),uPaveConcrete,con) + vec3(0.105,0.115,0.125)*deck;
 }
 
 /** slow world-anchored cloud shadow (phase 3) */
@@ -569,12 +540,7 @@ float cloudAt(vec2 world) {
 }
 
 vec3 pavementSun(vec2 world, vec3 color, float concrete, float height, float deck, float visibility) {
-  float polish = clamp(dot(wearAt(world, deck), vec3(0.3333)), -0.5, 0.5);
-  float roughness = mix(0.36 - polish * 0.16, 0.55, concrete);
-  vec3 view = reflectionView(world, uRelief.xyz);
-  vec3 light = vec3(-uSunGeo.xy * uSunGeo.z, uSunGeo.w);
-  float highlight = sunReflection(vec3(0.0, 0.0, 1.0), view, light, roughness, 0.04);
-  return color + vec3(highlight * 0.24 * visibility * sunlightAt(vec3(world, height)));
+  return color;
 }
 
 `;Math.max(...Object.values(mp));const lf=-.35,ep=.5;function N9(e,t){const n=s=>s>lf&&s<rn;return Math.abs(e-t)<=on||n(e)&&n(t)}function Cu(e,t){const n=(s,o)=>o.road!==void 0&&!!s.endsOn?.includes(o.road);return n(e,t)===n(t,e)?e.code>t.code:n(t,e)}function Ri(e){return Math.min(e<lf?Math.round(e/ep)*ep:e,rn-.01)}const D9=.03;function F9(e,t,n=e){const s=e.flatMap(o=>[o.x,o.y]);return{ring:e,top:n,tris:uP(s),code:t}}const B9=e=>e.ring.some(t=>t.z>=rn);function np(e){const{ring:t,tris:n}=e,s=(o,i)=>{let r=-1/0,a=t[0].z;for(let c=0;c<n.length&&r<0;c+=3){const l=t[n[c]],h=t[n[c+1]],f=t[n[c+2]],d=(h.y-f.y)*(l.x-f.x)+(f.x-h.x)*(l.y-f.y);if(Math.abs(d)<1e-12)continue;const p=((h.y-f.y)*(o-f.x)+(f.x-h.x)*(i-f.y))/d,m=((f.y-l.y)*(o-f.x)+(l.x-f.x)*(i-f.y))/d,w=Math.min(p,m,1-p-m);w<=r||(r=w,a=p*l.z+m*h.z+(1-p-m)*f.z)}return a};return{ring:t.flatMap(o=>[o.x,o.y]),zAt:s,under:jn}}function W9(e,t){const{ring:n,code:s}=e,{ring:o,zAt:i}=np(e),r=[],a=n.map(h=>h.z),c=Math.min(...a),l=Math.max(...a);if(c<rn){const h=Zo(l,jn)==="buried";r.push({z:Math.min(c,rn-.01),level:Ri(l),order:t,layer:h?"maskBore":"maskGround",zAt:i,draw:(f,d)=>ei(f,o,Fc(s),d)})}return l<rn||r.push({z:Math.max(rn,l),order:t,layer:"maskDeck",zAt:i,draw:(h,f)=>ei(h,o,$0(s),f)}),r}function $9(e,t,n){const s=Math.min(...e),o=Math.max(...e);if(o<rn&&s<rn){const i=Ri(e.reduce((r,a)=>r+a,0)/e.length);return[{z:s,level:i,order:t,layer:Zo(o,jn)==="buried"?"markBore":"markGround",draw:n}]}return[{z:o,order:t,layer:"markDeck",draw:n}]}const Y9=`

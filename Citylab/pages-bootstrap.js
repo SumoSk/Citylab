@@ -20,7 +20,7 @@ function displayError(message, allowContinue = false) {
 }
 async function start() {
   if (ready()) {clearRetry();return engine();}
-  // Preserve the existing localhost/LAN test path; HTTP LAN cannot install SW.
+   
   if (!window.isSecureContext || location.protocol !== 'https:') return engine();
   if (!('serviceWorker' in navigator)) return displayError('เบราว์เซอร์นี้ไม่รองรับ Service Worker',true);
   if (readRetry()) return displayError('ยังเปิด cross-origin isolation ไม่สำเร็จหลังโหลดใหม่ ลองใหม่หรือทดลองเข้าเกมแบบเดิม',true);
@@ -40,7 +40,7 @@ async function start() {
   } catch (err) {displayError('เตรียมเบราว์เซอร์ไม่สำเร็จ: '+err.message,true);}
   finally {clearTimeout(timer);}
 }
-// HH2 touch camera controls: the game engine consumes this mode in bindMobileInput.
+ 
 function installHH2Controls() {
   if(document.getElementById('hh2-touch-controls')) return;
   const style=document.createElement('style');style.textContent=`
@@ -58,8 +58,8 @@ function installHH2Controls() {
   }
   document.body.append(bar);
 }
-// An older isolation worker may still inject the previous connect-src policy.
-// Update it before the PIN gate, and reload when its replacement takes control.
+ 
+ 
 if(navigator.serviceWorker?.controller){
   const changed=()=>{if(!window.__hh2PrivateBooted)location.reload();};
   navigator.serviceWorker.addEventListener('controllerchange',changed,{once:true});

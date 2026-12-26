@@ -1,5 +1,5 @@
 'use strict';
-// Only this game's directory is controlled; no cache or external fetch proxy.
+ 
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 const scope = new URL(self.registration.scope);

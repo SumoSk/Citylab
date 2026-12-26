@@ -1,4 +1,4 @@
-// HH2 V7 compact map: half width and length; unchanged world metre scale.
+ 
 export const districts = [];
 export const legacyExtents = {"plot":{"x":-2950,"y":-2800,"w":5950,"h":5700},"mapBounds":{"x":-3550,"y":-3400,"w":7150,"h":6900}};
 export default {
